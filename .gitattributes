@@ -1,0 +1,2 @@
+# Normalize line endings; keep the tree LF everywhere.
+* text=auto eol=lf
