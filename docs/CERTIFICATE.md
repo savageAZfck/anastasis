@@ -77,3 +77,28 @@ Both certificates have the same shape. Phase 2 binds `src/hp3d.cy`, the
 
 `tests/prove.sh` adds a tamper test: it appends one comment line to a copy
 of the model and requires `certify --check` to fail.
+
+## Encrypted evaluation
+
+`enc_rev` emits a separate claim for the same kernel on 128-bit labels
+(`certs/hp2d.enc.json`, `certs/hp3d.enc.json`):
+
+```json
+{
+  "name": "apply",
+  "gates": 4664,
+  "wires": 1026,
+  "label_bits": 128,
+  "table_entries": 50936,
+  "faithful": true,
+  "inverse_labels": true,
+  "wrong_key_probes": 50936,
+  "collisions": 0,
+  "key_commitment": "684a5955…",
+  "netlist_sha256": "757c40e2…"
+}
+```
+
+The evaluator sees only labels. `faithful` means the forward pass decodes
+to the plaintext result; `inverse_labels` means the backward tables recover
+every input label. Zero collisions across 50,936 wrong-key probes.

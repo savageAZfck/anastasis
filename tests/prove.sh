@@ -93,6 +93,12 @@ contains "zero garbage"     "garbage 0 bits"      "$TMP/revtrain.log"
 run_step "rev_emit" "$TMP/revemit.log" "$COYOTE" rev_emit "$MODEL" -o "$TMP/net.json"
 contains "netlist emitted" "garbage=0" "$TMP/revemit.log"
 
+# --- 5b. the same kernel runs on ciphertext ---------------------------------
+run_step "enc_rev" "$TMP/enc.log" "$COYOTE" enc_rev "$MODEL"
+contains "encrypted forward" "faithful=true" "$TMP/enc.log"
+contains "encrypted backward" "inverse_labels=true" "$TMP/enc.log"
+contains "no label collisions" "collisions=0" "$TMP/enc.log"
+
 # --- 6. thermodynamics -------------------------------------------------------
 run_step "therm" "$TMP/therm.log" "$COYOTE" therm "$MODEL"
 contains "Landauer floor 0 J" "Landauer 0.000e0 J" "$TMP/therm.log"

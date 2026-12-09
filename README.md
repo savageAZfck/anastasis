@@ -60,6 +60,24 @@ Phase 2 is the same primitive on a harder lattice: three dimensions, six
 directions per bond, and a search space that grows by orders of magnitude,
 with the identical kernel, gate count, and thermodynamic receipt.
 
+## The Phase 3 result
+
+| | |
+|---|---|
+| model | the Phase 1/2 kernel, evaluated on 128-bit labels |
+| garbling | 1,026 wires · 4,664 gates · 50,936 table entries |
+| forward | decodes to the plaintext result |
+| backward | the tables recover every input label |
+| wrong-key probes | 50,936 |
+| collisions | **0** |
+| claim | `faithful=true`, `inverse_labels=true` |
+| offline | `enc_rev` reproduces both claims from source |
+
+The simulator never sees the plaintext conformation. It computes on labels,
+decodes the forward result, and runs the *same* gate netlist backward to
+recover the input labels. The 4,664-gate circuit that proves zero garbage
+is also the circuit that runs encrypted.
+
 ---
 
 ## The proof
@@ -81,6 +99,12 @@ revtrain — src/hp2d.cy (64 steps)
 $ coyote-apple rev_emit src/hp2d.cy -o netlists/hp2d.net.json
 ✓ rev_emit → netlists/hp2d.net.json (1 functions)
   ✓ apply gates=4664 garbage=0 landauer=0.000e0J sha256=757c40e293211468
+
+$ coyote-apple enc_rev src/hp2d.cy
+enc_rev — src/hp2d.cy
+  ✓ apply · 1026 wires · 4664 gates · 50936 table entries · 128 labels
+    faithful=true inverse_labels=true wrong-key probes=50936 collisions=0
+✓ pass — encrypted forward and backward evaluation hold
 
 $ coyote-apple therm src/hp2d.cy
 therm — src/hp2d.cy
@@ -167,6 +191,8 @@ tests/prove3d.sh        Phase 2 proof harness
 tools/render.py         2D / 3D SVG + ASCII contact-map renderer
 certs/hp2d.cert.json    Phase 1 certificate (all 15 claims)
 certs/hp3d.cert.json    Phase 2 certificate (all 15 claims)
+certs/hp2d.enc.json     Phase 3 encrypted-evaluation claim (2D)
+certs/hp3d.enc.json     Phase 3 encrypted-evaluation claim (3D)
 netlists/hp2d.net.json  Phase 1 reversible netlist (4,664 gates)
 netlists/hp3d.net.json  Phase 2 reversible netlist (4,664 gates)
 docs/THERMODYNAMICS.md  what "zero garbage" means
@@ -183,8 +209,8 @@ MEGAPLAN.md             phases 0–8
 | 0 | foundations, harness, CI, docs | **landed** |
 | 1 | 2D HP lattice protein, exact un-fold, full proof stack | **landed** |
 | 2 | 3D HP lattice protein, exact un-fold, full proof stack | **landed** |
-| 3 | reversible N-body, un-explode a galaxy | planned |
-| 4 | encrypted simulation (`enc_rev`) | planned |
+| 3 | encrypted simulation: the same kernel on 128-bit labels | **landed** |
+| 4 | reversible N-body, un-explode a galaxy | next |
 | 5 | coarse-grained MD, Q-format fixed point | planned |
 | 6 | tensor `rev fn` gate lowering, recompute-from-inverse | planned |
 | 7 | GPU/ANE scale, parallel tapes | planned |
@@ -210,9 +236,9 @@ and a claim the engine checks.
 Phase 1 is a 20-residue 2D HP lattice protein and Phase 2 is a 21-residue
 3D one. That is the smallest pair that exercises every rung — kernel,
 inverse, trajectory, netlist, thermodynamics, certificate — end to end,
-in two and three dimensions. Phase 3 is N-body. Phase 5 is continuous
-coarse-grained MD. Phase 6 is the tensor rung. The primitive does not
-change; the system gets bigger.
+in two and three dimensions. Phase 3 runs the same circuit on 128-bit
+labels. Phase 4 is N-body. Phase 5 is continuous coarse-grained MD. Phase 6
+is the tensor rung. The primitive does not change; the system gets bigger.
 
 ---
 

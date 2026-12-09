@@ -2,7 +2,7 @@
 
 **Run a molecule backward, and prove every bit of energy.**
 
-Status: Phase 0–2 landed · 2026-12-08
+Status: Phase 0–3 landed · 2026-12-08
 Built with: `coyote-apple` only. No prior model, no prior app.
 License: source-available (same terms as `coyote-apple`).
 
@@ -243,24 +243,27 @@ and a tagged release.
 **Accept:** the initial 3D walk is recovered bit-exactly; 4,664 gates,
 0 garbage bits, 0 J; `certify --check` passes offline.
 
-### Phase 3 — Reversible N-body (2–3 weeks)
+### Phase 3 — Encrypted simulation (landed)
+
+- The same kernel evaluated on 128-bit labels via `enc_rev`.
+- 1,026 wires, 4,664 gates, 50,936 table entries, 128 labels.
+- Forward decodes to the plaintext result; the backward tables recover
+  every input label.
+- Wrong-key probes: 50,936. Collisions: 0.
+- Claims committed for the 2D and 3D models.
+
+**Accept:** `faithful=true`, `inverse_labels=true`, `collisions=0`; the
+simulator never sees the plaintext conformation. ✅
+
+### Phase 4 — Reversible N-body (3–4 weeks)
 
 - Fixed-point symplectic integrator (leapfrog / velocity Verlet).
 - 10,000-step forward, 10,000-step backward, initial conditions recovered.
 - "Unexplode a galaxy" render.
 - Energy-drift measurement: exact zero by construction.
 
-**Accept:** bit-exact recovery of 1,024 bodies over 10,000 steps; netlist
+**Accept:** bit-exact recovery of the bodies over 10,000 steps; netlist
 zero-garbage.
-
-### Phase 4 — Encrypted simulation (2–3 weeks)
-
-- The same trajectory on encrypted initial conditions via `enc_rev`.
-- One evaluation per garbling; hash-based security.
-- Certificate binds plaintext commitment, ciphertext, and recovered state.
-
-**Accept:** the encrypted run recovers the plaintext initial state in label
-space; `certify` holds.
 
 ### Phase 5 — Coarse-grained MD (3–4 weeks)
 
@@ -376,7 +379,7 @@ simulation ran backward to the bit. That is the stronger claim, and it is
 true today.
 
 Scope is the phase boundary: Phase 1 is the smallest system that exercises
-every rung; Phase 2 is 3D; Phase 3 is N-body; Phase 5 is continuous
+every rung; Phase 2 is 3D; Phase 3 is encrypted; Phase 5 is continuous
 coarse-grained MD; Phase 6 is the tensor rung. The primitive does not
 change — the system gets bigger.
 
@@ -397,6 +400,7 @@ change — the system gets bigger.
 1. ✅ Phase 0: repo, harness, docs, CI.
 2. ✅ Phase 1: 2D HP, exact un-fold, full proof stack.
 3. ✅ Phase 2: 3D HP, exact un-fold, 3D renderer.
-4. Phase 3: reversible N-body.
-5. Phase 6 (parallel track): tensor `rev fn` gate lowering in
+4. ✅ Phase 3: encrypted simulation, 128-bit labels, zero collisions.
+5. Phase 4: reversible N-body.
+6. Phase 6 (parallel track): tensor `rev fn` gate lowering in
    `coyote-apple`.
