@@ -13,6 +13,10 @@ bit-for-bit. Not "approximately reversible" in the physics sense —
 reversible *by construction*, because the compiler derived the inverse of
 every step and the runtime proved `inv^N ∘ f^N = id` over the whole run.
 
+The same primitive carries continuous dynamics: a 9-body membrane in
+Phase 4 and a 16-bead coarse-grained polymer in Phase 5, both in exact
+fixed point, both un-folded to the bit.
+
 | 2D · 20 residues · E = −8 | 3D · 21 residues · E = −12 |
 |---|---|
 | ![the best 2D fold](docs/fold.svg) | ![the best 3D fold](docs/fold3d.svg) |
@@ -99,6 +103,31 @@ floating point — so the entire integrator lowers to reversible gates. The
 membrane is kicked, drifts, kicks again, and then the compiler-derived
 inverse runs the whole thing backward to the exact initial state.
 
+## The Phase 5 result
+
+| | |
+|---|---|
+| model | 16-bead coarse-grained polymer in 3D, open boundaries |
+| force field | harmonic bonds · bending stiffness · optical trap |
+| integrator | velocity Verlet: half kick · drift · half kick |
+| steps | 10,000 forward, 10,000 backward |
+| un-fold | initial chain recovered **bit-exactly** |
+| kernel | **26,541,792** `NOT`/`CNOT`/`Toffoli` gates |
+| garbage | **0 bits** |
+| Landauer floor | **0 J** |
+| generator | `tools/gen_chain.cy`, a Coyote program |
+| certificate | all 15 claims held |
+
+![the polymer, before and after](docs/chain.svg)
+
+Phase 5 is continuous coarse-grained MD: 48 coordinates, 48 velocities,
+three force terms per bead per axis, all in exact Q-format fixed point.
+The force law is add/sub/shift only — harmonic bonds, a fourth-difference
+bending stiffness, and a harmonic trap. The generator that emits the
+scalar model is itself Coyote, so the source of truth and the tool that
+writes it are the same language. The chain is kicked, drifts, kicks again,
+and the inverse recovers all 96 fields to the bit.
+
 ---
 
 ## The proof
@@ -136,6 +165,10 @@ $ coyote-apple rev_emit src/nbody.cy -o /tmp/nbody.net.json
 ✓ rev_emit → /tmp/nbody.net.json (1 functions)
   ✓ step gates=3946682 garbage=0 landauer=0.000e0J sha256=a26f28ff9019a52c
 
+$ coyote-apple rev_emit src/chain.cy -o /tmp/chain.net.json
+✓ rev_emit → /tmp/chain.net.json (1 functions)
+  ✓ step gates=26541792 garbage=0 landauer=0.000e0J sha256=32d26878511c1f31
+
 $ coyote-apple certify --check certs/hp2d.cert.json
 ✓ certificate verified — all claims hold
 ```
@@ -145,6 +178,8 @@ and a tamper test that must reject a changed byte. `tests/prove3d.sh` runs
 the identical stack on `src/hp3d.cy`: same 4,664 gates, same 0 garbage
 bits, same 0 J, same offline certificate. `tests/prove4.sh` runs it on
 `src/nbody.cy`: 3,946,682 gates, still zero garbage, still 0 J.
+`tests/prove5.sh` runs it on `src/chain.cy`: 26,541,792 gates, still zero
+garbage, still 0 J.
 
 ---
 
@@ -186,6 +221,7 @@ $ cd anastasis
 $ COYOTE=$HOME/coyote-apple/target/release/coyote-apple ./tests/prove.sh
 $ COYOTE=$HOME/coyote-apple/target/release/coyote-apple ./tests/prove3d.sh
 $ COYOTE=$HOME/coyote-apple/target/release/coyote-apple ./tests/prove4.sh
+$ COYOTE=$HOME/coyote-apple/target/release/coyote-apple ./tests/prove5.sh
 ```
 
 Fold, un-fold, and look at it:
@@ -194,10 +230,16 @@ Fold, un-fold, and look at it:
 $ make render
 ```
 
-`make render` runs the three models and then `tools/render.cy`, which is
+`make render` runs the four models and then `tools/render.cy`, which is
 itself a Coyote program. The renderer reads the run logs and writes
-`docs/fold.svg`, `docs/fold3d.svg`, and `docs/membrane.svg`. There is no
-Python and no image library in the loop.
+`docs/fold.svg`, `docs/fold3d.svg`, `docs/membrane.svg`, and
+`docs/chain.svg`. There is no Python and no image library in the loop.
+
+Regenerate the Phase 5 model from its Coyote generator:
+
+```console
+$ make gen
+```
 
 Verify the committed certificates offline:
 
@@ -205,6 +247,7 @@ Verify the committed certificates offline:
 $ coyote-apple certify --check certs/hp2d.cert.json
 $ coyote-apple certify --check certs/hp3d.cert.json
 $ coyote-apple certify --check certs/nbody.cert.json
+$ coyote-apple certify --check certs/chain.cert.json
 ```
 
 ---
@@ -215,18 +258,23 @@ $ coyote-apple certify --check certs/nbody.cert.json
 src/hp2d.cy             Phase 1: 2D HP lattice, 20 residues
 src/hp3d.cy             Phase 2: 3D HP lattice, 21 residues
 src/nbody.cy            Phase 4: 3x3 reversible mass-spring membrane
+src/chain.cy            Phase 5: 16-bead coarse-grained polymer
 tests/prove.sh          fail-closed proof harness (parameterised)
 tests/prove3d.sh        Phase 2 proof harness
 tests/prove4.sh         Phase 4 proof harness
-tools/render.cy         Coyote-native SVG renderer (2D, 3D, membrane)
+tests/prove5.sh         Phase 5 proof harness
+tools/gen_chain.cy      Coyote generator for src/chain.cy
+tools/render.cy         Coyote-native SVG renderer (2D, 3D, mesh, chain)
 certs/hp2d.cert.json    Phase 1 certificate (all 15 claims)
 certs/hp3d.cert.json    Phase 2 certificate (all 15 claims)
 certs/nbody.cert.json   Phase 4 certificate (all 15 claims)
+certs/chain.cert.json   Phase 5 certificate (all 15 claims)
 certs/hp2d.enc.json     Phase 3 encrypted-evaluation claim (2D)
 certs/hp3d.enc.json     Phase 3 encrypted-evaluation claim (3D)
 netlists/hp2d.net.json  Phase 1 reversible netlist (4,664 gates)
 netlists/hp3d.net.json  Phase 2 reversible netlist (4,664 gates)
 netlists/nbody.manifest.json  Phase 4 netlist manifest (3,946,682 gates)
+netlists/chain.manifest.json  Phase 5 netlist manifest (26,541,792 gates)
 docs/THERMODYNAMICS.md  what "zero garbage" means
 docs/CERTIFICATE.md     the certificate format and verify recipe
 MEGAPLAN.md             phases 0–8
@@ -243,7 +291,7 @@ MEGAPLAN.md             phases 0–8
 | 2 | 3D HP lattice protein, exact un-fold, full proof stack | **landed** |
 | 3 | encrypted simulation: the same kernel on 128-bit labels | **landed** |
 | 4 | reversible N-body: a 9-body membrane, exact un-fold | **landed** |
-| 5 | coarse-grained MD, Q-format fixed point | next |
+| 5 | coarse-grained MD: a 16-bead polymer, exact un-fold | **landed** |
 | 6 | tensor `rev fn` gate lowering, recompute-from-inverse | planned |
 | 7 | GPU/ANE scale, parallel tapes | planned |
 | 8 | CLI, verifier, paper, demo | planned |
@@ -270,8 +318,9 @@ Phase 1 is a 20-residue 2D HP lattice protein and Phase 2 is a 21-residue
 inverse, trajectory, netlist, thermodynamics, certificate — end to end,
 in two and three dimensions. Phase 3 runs the same circuit on 128-bit
 labels. Phase 4 is a 9-body mass-spring membrane at 3.9 million gates.
-Phase 5 is continuous coarse-grained MD. Phase 6 is the tensor rung. The
-primitive does not change; the system gets bigger.
+Phase 5 is a 16-bead coarse-grained polymer at 26.5 million gates.
+Phase 6 is the tensor rung. The primitive does not change; the system gets
+bigger.
 
 ---
 

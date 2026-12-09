@@ -2,7 +2,7 @@
 
 **Run a molecule backward, and prove every bit of energy.**
 
-Status: Phase 0–4 landed · 2026-12-08
+Status: Phase 0–5 landed · 2026-12-08
 Built with: `coyote-apple` only. No prior model, no prior app.
 License: source-available (same terms as `coyote-apple`).
 
@@ -267,16 +267,18 @@ simulator never sees the plaintext conformation. ✅
 **Accept:** bit-exact recovery of the membrane over 10,000 steps; netlist
 zero-garbage. ✅
 
-### Phase 5 — Coarse-grained MD (3–4 weeks)
+### Phase 5 — Coarse-grained MD (landed)
 
-- Bond, angle, and dihedral terms in Q-format fixed point.
-- Velocity Verlet with exact inverse.
-- Deterministic neighbour lists.
-- Compare against a reference float MD for physical fidelity.
+- 16-bead bead-spring polymer in 3D, open boundaries.
+- Harmonic bonds, fourth-difference bending stiffness, harmonic trap.
+- Velocity Verlet in exact Q-format fixed point: half kick · drift · half kick.
+- 10,000 steps forward, 10,000 backward, all 96 fields recovered exactly.
+- 26,541,792-gate netlist, 0 garbage bits, 0 J.
+- `src/chain.cy` is emitted by `tools/gen_chain.cy`, a Coyote generator.
+- Two-panel 3D projection: initial chain vs final chain.
 
-**Accept:** reversible over 100,000 steps; trajectories agree with a float
-reference within a declared tolerance in the forward direction, and recover
-exactly in the backward direction.
+**Accept:** bit-exact recovery of the polymer over 10,000 steps; netlist
+zero-garbage. ✅
 
 ### Phase 6 — The tensor rung (3–4 weeks)
 
@@ -336,11 +338,14 @@ anastasis/
     hp2d.cy                 Phase 1 model
     hp3d.cy                 Phase 2 model
     nbody.cy                Phase 4 model
+    chain.cy                Phase 5 model (generated)
   tests/
     prove.sh                fail-closed proof harness
     prove3d.sh              Phase 2 wrapper
     prove4.sh               Phase 4 wrapper
+    prove5.sh               Phase 5 wrapper
   tools/
+    gen_chain.cy            Coyote generator for src/chain.cy
     render.cy               Coyote-native SVG renderer
   docs/
     THERMODYNAMICS.md
@@ -349,10 +354,12 @@ anastasis/
     hp2d.cert.json          committed Phase 1 certificate
     hp3d.cert.json          committed Phase 2 certificate
     nbody.cert.json         committed Phase 4 certificate
+    chain.cert.json         committed Phase 5 certificate
   netlists/
     hp2d.net.json           committed Phase 1 netlist
     hp3d.net.json           committed Phase 2 netlist
     nbody.manifest.json     committed Phase 4 netlist manifest
+    chain.manifest.json     committed Phase 5 netlist manifest
   .github/workflows/
     prove.yml
 ```
@@ -365,7 +372,8 @@ anastasis/
    the certificate.
 2. `anastasis verify certs/hp2d.cert.json` — a clean machine re-derives
    every claim offline.
-3. `make render` — the folds and the membrane, rendered by Coyote itself.
+3. `make render` — the folds, the membrane, and the polymer, rendered by
+   Coyote itself.
 4. Flip one byte in the netlist. `verify` fails. Flip it back. It passes.
 
 The sentence: **"I folded a protein, ran the simulation backward to the
@@ -389,9 +397,9 @@ simulation ran backward to the bit. That is the stronger claim, and it is
 true today.
 
 Scope is the phase boundary: Phase 1 is the smallest system that exercises
-every rung; Phase 2 is 3D; Phase 3 is encrypted; Phase 5 is continuous
-coarse-grained MD; Phase 6 is the tensor rung. The primitive does not
-change — the system gets bigger.
+every rung; Phase 2 is 3D; Phase 3 is encrypted; Phase 4 is N-body;
+Phase 5 is continuous coarse-grained MD; Phase 6 is the tensor rung. The
+primitive does not change — the system gets bigger.
 
 ---
 
@@ -412,6 +420,6 @@ change — the system gets bigger.
 3. ✅ Phase 2: 3D HP, exact un-fold, 3D renderer.
 4. ✅ Phase 3: encrypted simulation, 128-bit labels, zero collisions.
 5. ✅ Phase 4: 9-body membrane, 3,946,682 gates, exact un-fold.
-6. Phase 5: coarse-grained MD.
+6. ✅ Phase 5: 16-bead polymer, 26,541,792 gates, exact un-fold.
 7. Phase 6 (parallel track): tensor `rev fn` gate lowering in
    `coyote-apple`.

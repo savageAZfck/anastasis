@@ -40,9 +40,21 @@ jobs:
           COYOTE: ${{ github.workspace }}/engine/target/release/coyote-apple
         run: ./tests/prove4.sh
 
+      - name: Regenerate the Phase 5 model with its Coyote generator
+        env:
+          COYOTE: ${{ github.workspace }}/engine/target/release/coyote-apple
+        run: |
+          make gen
+          git diff --exit-code -- src/chain.cy
+
+      - name: Prove Phase 5 (polymer)
+        env:
+          COYOTE: ${{ github.workspace }}/engine/target/release/coyote-apple
+        run: ./tests/prove5.sh
+
       - name: Regenerate figures with the Coyote renderer
         env:
           COYOTE: ${{ github.workspace }}/engine/target/release/coyote-apple
         run: |
           make render
-          git diff --exit-code -- docs/fold.svg docs/fold3d.svg docs/membrane.svg
+          git diff --exit-code -- docs/fold.svg docs/fold3d.svg docs/membrane.svg docs/chain.svg

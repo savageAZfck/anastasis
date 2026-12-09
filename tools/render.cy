@@ -454,6 +454,144 @@ host fn render_mesh(init: Coords, fin: Coords, steps: i64, recovered: i64,
     return 0;
 }
 
+host fn render_chain(init: Coords, fin: Coords, steps: i64, recovered: i64,
+                     path: str) -> i64 {
+    let ca = 0.8290375725550417;
+    let sa = 0.5591929034707468;
+    let ce = 0.8987940462991670;
+    let se = 0.4383711467890774;
+
+    var px: [f64] = [];
+    var py: [f64] = [];
+    var dp: [f64] = [];
+
+    var i = 0;
+    while i < init.n {
+        let x = f64(init.xs[i]);
+        let y = f64(init.ys[i]);
+        let z = f64(init.zs[i]);
+        let x1 = x * ca - y * sa;
+        let y1 = x * sa + y * ca;
+        push(px, x1);
+        push(py, y1 * ce - z * se);
+        push(dp, y1 * se + z * ce);
+        i += 1;
+    }
+    i = 0;
+    while i < fin.n {
+        let x = f64(fin.xs[i]);
+        let y = f64(fin.ys[i]);
+        let z = f64(fin.zs[i]);
+        let x1 = x * ca - y * sa;
+        let y1 = x * sa + y * ca;
+        push(px, x1);
+        push(py, y1 * ce - z * se);
+        push(dp, y1 * se + z * ce);
+        i += 1;
+    }
+
+    let minx = min_f64(px);
+    let maxx = max_f64(px);
+    let miny = min_f64(py);
+    let maxy = max_f64(py);
+    let dmin = min_f64(dp);
+    let dmax = max_f64(dp);
+    var span = maxx - minx;
+    if maxy - miny > span { span = maxy - miny; }
+    var cell = 250.0 / span;
+    if span == 0.0 { cell = 1.0; }
+    var dr = dmax - dmin;
+    if dr == 0.0 { dr = 1.0; }
+
+    let pad = 40;
+    let panel = 320;
+    let gap = 50;
+    let width = 730;
+    let height = 430;
+    let top = 110.0;
+    let oy = top + (300.0 - (maxy - miny) * cell) / 2.0;
+
+    var svg = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\""
+        + str(width) + "\" height=\"" + str(height)
+        + "\" viewBox=\"0 0 " + str(width) + " " + str(height) + "\">";
+    svg = svg + "\n<rect width=\"100%\" height=\"100%\" fill=\"#ffffff\"/>";
+    svg = svg + "\n<text x=\"" + str(pad)
+        + "\" y=\"28\" font-family=\"ui-monospace,Menlo,monospace\" font-size=\"14\" fill=\"#374151\">"
+        + "ANASTASIS · 16-bead coarse-grained polymer · " + str(steps)
+        + " reversible steps · recovered = " + str(recovered) + "</text>";
+    svg = svg + "\n<text x=\"" + str(pad) + "\" y=\"" + str(pad + 20)
+        + "\" font-family=\"ui-monospace,Menlo,monospace\" font-size=\"12\" fill=\"#6b7280\">initial</text>";
+    svg = svg + "\n<text x=\"" + str(pad + panel + gap) + "\" y=\"" + str(pad + 20)
+        + "\" font-family=\"ui-monospace,Menlo,monospace\" font-size=\"12\" fill=\"#6b7280\">final</text>";
+
+    // panel A: initial chain
+    i = 0;
+    while i + 1 < init.n {
+        let t = (dp[i] - dmin) / dr;
+        let shade = i64(190.0 - 70.0 * t);
+        let bw = i64(2.0 + 4.0 * t);
+        let x0 = i64(f64(pad) + (px[i] - minx) * cell);
+        let y0 = i64(oy + (maxy - py[i]) * cell);
+        let x1 = i64(f64(pad) + (px[i + 1] - minx) * cell);
+        let y1 = i64(oy + (maxy - py[i + 1]) * cell);
+        svg = svg + "\n<line x1=\"" + str(x0) + "\" y1=\"" + str(y0)
+            + "\" x2=\"" + str(x1) + "\" y2=\"" + str(y1)
+            + "\" stroke=\"rgb(" + str(shade) + "," + str(shade) + "," + str(shade)
+            + ")\" stroke-width=\"" + str(bw) + "\" stroke-linecap=\"round\"/>";
+        i += 1;
+    }
+    i = 0;
+    while i < init.n {
+        let t = (dp[i] - dmin) / dr;
+        let r = i64(5.0 + 4.0 * t);
+        let shade = i64(60.0 + 90.0 * t);
+        let x = i64(f64(pad) + (px[i] - minx) * cell);
+        let y = i64(oy + (maxy - py[i]) * cell);
+        svg = svg + "\n<circle cx=\"" + str(x) + "\" cy=\"" + str(y)
+            + "\" r=\"" + str(r) + "\" fill=\"rgb(" + str(shade) + ","
+            + str(shade) + "," + str(shade) + ")\" stroke=\"#374151\" stroke-width=\"1.2\"/>";
+        i += 1;
+    }
+
+    // panel B: final chain
+    let off = init.n;
+    i = 0;
+    while i + 1 < fin.n {
+        let t = (dp[off + i] - dmin) / dr;
+        let shade = i64(190.0 - 70.0 * t);
+        let bw = i64(2.0 + 4.0 * t);
+        let x0 = i64(f64(pad + panel + gap) + (px[off + i] - minx) * cell);
+        let y0 = i64(oy + (maxy - py[off + i]) * cell);
+        let x1 = i64(f64(pad + panel + gap) + (px[off + i + 1] - minx) * cell);
+        let y1 = i64(oy + (maxy - py[off + i + 1]) * cell);
+        svg = svg + "\n<line x1=\"" + str(x0) + "\" y1=\"" + str(y0)
+            + "\" x2=\"" + str(x1) + "\" y2=\"" + str(y1)
+            + "\" stroke=\"rgb(" + str(shade) + "," + str(shade) + "," + str(shade)
+            + ")\" stroke-width=\"" + str(bw) + "\" stroke-linecap=\"round\"/>";
+        i += 1;
+    }
+    i = 0;
+    while i < fin.n {
+        let t = (dp[off + i] - dmin) / dr;
+        let r = i64(5.0 + 4.0 * t);
+        let shade = i64(60.0 + 90.0 * t);
+        let x = i64(f64(pad + panel + gap) + (px[off + i] - minx) * cell);
+        let y = i64(oy + (maxy - py[off + i]) * cell);
+        svg = svg + "\n<circle cx=\"" + str(x) + "\" cy=\"" + str(y)
+            + "\" r=\"" + str(r) + "\" fill=\"rgb(" + str(shade) + ","
+            + str(shade) + "," + str(shade) + ")\" stroke=\"#374151\" stroke-width=\"1.2\"/>";
+        i += 1;
+    }
+
+    svg = svg + "\n<text x=\"" + str(pad) + "\" y=\"" + str(height - 16)
+        + "\" font-family=\"ui-monospace,Menlo,monospace\" font-size=\"12\" fill=\"#6b7280\">"
+        + "harmonic bonds · bending stiffness · optical trap · half kick · drift · half kick · garbage_bits = 0 · Landauer = 0 J</text>";
+    svg = svg + "\n</svg>\n";
+    write_file(path, svg);
+    print("wrote", path);
+    return 0;
+}
+
 host fn main() -> i64 {
     let src2 = read_file("src/hp2d.cy");
     let run2 = read_file("run.txt");
@@ -482,5 +620,11 @@ host fn main() -> i64 {
     let fin = parse_coords(run4, "final_coord");
     render_mesh(init, fin, meta_int(run4, "steps"), meta_int(run4, "recovered"),
                 "docs/membrane.svg");
+
+    let run5 = read_file("run5.txt");
+    let c_init = parse_coords(run5, "coord");
+    let c_fin = parse_coords(run5, "final_coord");
+    render_chain(c_init, c_fin, meta_int(run5, "steps"), meta_int(run5, "recovered"),
+                 "docs/chain.svg");
     return 0;
 }

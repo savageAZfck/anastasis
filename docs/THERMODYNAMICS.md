@@ -24,6 +24,8 @@ context of the trajectory, and the inverse consumes every bit it produced.
 Phase 2 has the same receipt on a 3D lattice. Phase 4 carries the same
 result to 3,946,682 gates: the velocity-Verlet membrane still leaves zero
 garbage, because every intermediate is uncomputed by the derived inverse.
+Phase 5 carries it to 26,541,792 gates: the 16-bead polymer still leaves
+zero garbage, for the same reason.
 
 ## What `rev_emit` actually proves
 
@@ -38,7 +40,9 @@ garbage, because every intermediate is uncomputed by the derived inverse.
 
 Because the inverse is the reversed gate list, no extra gates are added.
 The netlist for `apply` has 4,664 gates and 0 garbage bits; the netlist for
-the membrane `step` has 3,946,682 gates and still 0 garbage bits.
+the membrane `step` has 3,946,682 gates and still 0 garbage bits; the
+netlist for the polymer `step` has 26,541,792 gates and still 0 garbage
+bits.
 
 ## Reading the number
 

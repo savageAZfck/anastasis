@@ -1,0 +1,11 @@
+{
+  "model": "src/chain.cy",
+  "generator": "tools/gen_chain.cy",
+  "kernel": "step",
+  "beads": 16,
+  "gates": 26541792,
+  "garbage_bits": 0,
+  "landauer_floor_joules": 0.0,
+  "netlist_sha256": "32d26878511c1f31",
+  "note": "the full netlist is large; regenerate with `coyote-apple rev_emit src/chain.cy`"
+}
