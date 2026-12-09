@@ -1,16 +1,21 @@
 # The certificate
 
-`certs/hp2d.cert.json` is produced by
+`certs/hp2d.cert.json` and `certs/hp3d.cert.json` are produced by
 
 ```console
 $ coyote-apple certify src/hp2d.cy -o certs/hp2d.cert.json
+$ coyote-apple certify src/hp3d.cy -o certs/hp3d.cert.json
 ```
 
 and re-derived offline by
 
 ```console
 $ coyote-apple certify --check certs/hp2d.cert.json
+$ coyote-apple certify --check certs/hp3d.cert.json
 ```
+
+Both certificates have the same shape. Phase 2 binds `src/hp3d.cy`, the
+21-residue 3D run, and the same 4,664-gate / 0-garbage / 0 J netlist.
 
 ## Shape
 

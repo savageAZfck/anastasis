@@ -25,7 +25,12 @@ jobs:
           git checkout c12b8a230d0f38d6f6ffe5574539ffda9f7c8b79
           cargo build --release
 
-      - name: Prove
+      - name: Prove Phase 1 (2D)
         env:
           COYOTE: ${{ github.workspace }}/engine/target/release/coyote-apple
         run: ./tests/prove.sh
+
+      - name: Prove Phase 2 (3D)
+        env:
+          COYOTE: ${{ github.workspace }}/engine/target/release/coyote-apple
+        run: ./tests/prove3d.sh

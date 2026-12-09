@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # ANASTASIS — fail-closed proof harness.
 #
-# Runs the full coyote-apple proof stack over the Phase 1 model and
-# asserts every claim. Exits non-zero on the first broken claim.
+# Runs the full coyote-apple proof stack over a model and asserts every
+# claim. Exits non-zero on the first broken claim.
 #
 #   COYOTE=/path/to/coyote-apple ./tests/prove.sh
+#   MODEL=src/hp3d.cy EXPECT_FINAL_POS=… ./tests/prove.sh
 #
 set -euo pipefail
 
@@ -12,6 +13,9 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
 MODEL="${MODEL:-src/hp2d.cy}"
+EXPECT_FINAL_POS="${EXPECT_FINAL_POS:-147513736694}"
+EXPECT_BEST_ENERGY="${EXPECT_BEST_ENERGY:--8}"
+EXPECT_FINAL_ENERGY="${EXPECT_FINAL_ENERGY:--5}"
 
 # --- locate the engine -------------------------------------------------------
 COYOTE="${COYOTE:-}"
@@ -35,7 +39,6 @@ FAIL=0
 ok()  { printf '  \033[32m✓\033[0m %s\n' "$1"; PASS=$((PASS + 1)); }
 bad() { printf '  \033[31m✗\033[0m %s\n' "$1"; FAIL=$((FAIL + 1)); }
 
-# run_step <label> <log> <command...>
 run_step() {
   local label="$1" log="$2"; shift 2
   if "$@" >"$log" 2>&1; then
@@ -46,7 +49,6 @@ run_step() {
   fi
 }
 
-# contains <label> <needle> <log>
 contains() {
   if grep -qF -- "$2" "$3"; then
     ok "$1"
@@ -74,9 +76,9 @@ else
 fi
 
 contains "recovered initial state"  "recovered 1" "$TMP/run1.log"
-contains "pinned final state"       "final_pos 147513736694" "$TMP/run1.log"
-contains "pinned best energy"       "best_energy -8" "$TMP/run1.log"
-contains "final state is valid"     "final_energy -5" "$TMP/run1.log"
+contains "pinned final state"       "final_pos $EXPECT_FINAL_POS" "$TMP/run1.log"
+contains "pinned best energy"       "best_energy $EXPECT_BEST_ENERGY" "$TMP/run1.log"
+contains "pinned final energy"      "final_energy $EXPECT_FINAL_ENERGY" "$TMP/run1.log"
 
 # --- 3. the kernel is an involution -----------------------------------------
 run_step "revcheck" "$TMP/revcheck.log" "$COYOTE" revcheck "$MODEL"
@@ -101,11 +103,11 @@ run_step "certify --check" "$TMP/certcheck.log" "$COYOTE" certify --check "$TMP/
 contains "all claims hold" "all claims hold" "$TMP/certcheck.log"
 
 # --- 8. fail-closed: a changed byte voids the certificate -------------------
-mkdir -p "$TMP/repo/src" "$TMP/repo/certs"
-cp "$MODEL" "$TMP/repo/src/hp2d.cy"
-cp "$TMP/cert.json" "$TMP/repo/certs/hp2d.cert.json"
-printf '\n// tampered\n' >> "$TMP/repo/src/hp2d.cy"
-if (cd "$TMP/repo" && "$COYOTE" certify --check certs/hp2d.cert.json >/dev/null 2>&1); then
+mkdir -p "$TMP/repo/$(dirname "$MODEL")" "$TMP/repo/certs"
+cp "$MODEL" "$TMP/repo/$MODEL"
+cp "$TMP/cert.json" "$TMP/repo/certs/cert.json"
+printf '\n// tampered\n' >> "$TMP/repo/$MODEL"
+if (cd "$TMP/repo" && "$COYOTE" certify --check certs/cert.json >/dev/null 2>&1); then
   bad "tampered source still verifies"
 else
   ok "tampered source is rejected"

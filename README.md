@@ -7,13 +7,15 @@ ANASTASIS is the first molecular simulator whose entire trajectory is a
 netlist**, and **certified offline** — written in `.cy` and running on
 [`coyote-apple`](https://github.com/savageAZfck/coyote-apple).
 
-Fold a 20-residue lattice protein. Then run the simulation backward and
-recover the exact starting conformation, bit-for-bit. Not "approximately
-reversible" in the physics sense — reversible *by construction*, because
-the compiler derived the inverse of every step and the runtime proved
-`inv^N ∘ f^N = id` over the whole run.
+Fold a lattice protein — 2D in Phase 1, 3D in Phase 2. Then run the
+simulation backward and recover the exact starting conformation,
+bit-for-bit. Not "approximately reversible" in the physics sense —
+reversible *by construction*, because the compiler derived the inverse of
+every step and the runtime proved `inv^N ∘ f^N = id` over the whole run.
 
-![the best fold](docs/fold.svg)
+| 2D · 20 residues · E = −8 | 3D · 21 residues · E = −12 |
+|---|---|
+| ![the best 2D fold](docs/fold.svg) | ![the best 3D fold](docs/fold3d.svg) |
 
 ---
 
@@ -37,6 +39,26 @@ The whole trajectory is a bijection because the Metropolis decision is
 **recorded, not consumed**: a move packs a direction delta and an accept
 bit into one integer, and the reversible kernel is one XOR. Randomness
 enters the *context*; the computation stays invertible.
+
+## The Phase 2 result
+
+| | |
+|---|---|
+| model | 3D hydrophobic–polar lattice protein, 21 residues, 6 neighbours/site |
+| search | 300,000 reversible Monte Carlo steps |
+| final state | `pos = 199608119809560770`, energy `−7` |
+| best state | energy `−12` |
+| un-fold | initial 3D walk recovered **bit-exactly** |
+| kernel | same XOR; 3 bits per bond, 60 bits in one `i64` |
+| netlist | 4,664 `NOT`/`CNOT`/`Toffoli` gates |
+| garbage | **0 bits** |
+| Landauer floor | **0 J** |
+| certificate | all 15 claims held |
+| offline check | `certify --check` passes on a clean machine |
+
+Phase 2 is the same primitive on a harder lattice: three dimensions, six
+directions per bond, and a search space that grows by orders of magnitude,
+with the identical kernel, gate count, and thermodynamic receipt.
 
 ---
 
@@ -70,7 +92,9 @@ $ coyote-apple certify --check certs/hp2d.cert.json
 ```
 
 `tests/prove.sh` runs all of it fail-closed, including a determinism check
-and a tamper test that must reject a changed byte.
+and a tamper test that must reject a changed byte. `tests/prove3d.sh` runs
+the identical stack on `src/hp3d.cy`: same 4,664 gates, same 0 garbage
+bits, same 0 J, same offline certificate.
 
 ---
 
@@ -110,6 +134,7 @@ Requirements: macOS on Apple silicon, Rust, and a built
 $ git clone https://github.com/savageAZfck/anastasis.git
 $ cd anastasis
 $ COYOTE=$HOME/coyote-apple/target/release/coyote-apple ./tests/prove.sh
+$ COYOTE=$HOME/coyote-apple/target/release/coyote-apple ./tests/prove3d.sh
 ```
 
 Fold, un-fold, and look at it:
@@ -117,13 +142,17 @@ Fold, un-fold, and look at it:
 ```console
 $ coyote-apple run src/hp2d.cy --cpu > run.txt
 $ python3 tools/render.py --in run.txt --which best --out docs/fold.svg
-$ python3 tools/render.py --in run.txt --which best --ascii
+
+$ coyote-apple run src/hp3d.cy --cpu > run3d.txt
+$ python3 tools/render.py --in run3d.txt --model src/hp3d.cy \
+      --which best --out docs/fold3d.svg
 ```
 
-Verify the committed certificate offline:
+Verify the committed certificates offline:
 
 ```console
 $ coyote-apple certify --check certs/hp2d.cert.json
+$ coyote-apple certify --check certs/hp3d.cert.json
 ```
 
 ---
@@ -131,11 +160,15 @@ $ coyote-apple certify --check certs/hp2d.cert.json
 ## What's in the box
 
 ```
-src/hp2d.cy             the Phase 1 model: kernel, energy, fold, un-fold
-tests/prove.sh          fail-closed proof harness (9 gates + tamper test)
-tools/render.py         SVG / ASCII contact-map renderer
-certs/hp2d.cert.json    committed certificate (all 15 claims)
-netlists/hp2d.net.json  committed reversible netlist (4,664 gates)
+src/hp2d.cy             Phase 1: 2D HP lattice, 20 residues
+src/hp3d.cy             Phase 2: 3D HP lattice, 21 residues
+tests/prove.sh          fail-closed proof harness (parameterised)
+tests/prove3d.sh        Phase 2 proof harness
+tools/render.py         2D / 3D SVG + ASCII contact-map renderer
+certs/hp2d.cert.json    Phase 1 certificate (all 15 claims)
+certs/hp3d.cert.json    Phase 2 certificate (all 15 claims)
+netlists/hp2d.net.json  Phase 1 reversible netlist (4,664 gates)
+netlists/hp3d.net.json  Phase 2 reversible netlist (4,664 gates)
 docs/THERMODYNAMICS.md  what "zero garbage" means
 docs/CERTIFICATE.md     the certificate format and verify recipe
 MEGAPLAN.md             phases 0–8
@@ -149,7 +182,7 @@ MEGAPLAN.md             phases 0–8
 |---|---|---|
 | 0 | foundations, harness, CI, docs | **landed** |
 | 1 | 2D HP lattice protein, exact un-fold, full proof stack | **landed** |
-| 2 | 3D HP lattice, benchmarks, energy landscape | next |
+| 2 | 3D HP lattice protein, exact un-fold, full proof stack | **landed** |
 | 3 | reversible N-body, un-explode a galaxy | planned |
 | 4 | encrypted simulation (`enc_rev`) | planned |
 | 5 | coarse-grained MD, Q-format fixed point | planned |
@@ -174,11 +207,12 @@ The claim is exact, and it is the whole point:
 Nothing above is a benchmark score. Every line is a command in this repo
 and a claim the engine checks.
 
-Phase 1 is a 20-residue HP lattice protein because that is the smallest
-system that exercises every rung — kernel, inverse, trajectory, netlist,
-thermodynamics, certificate — end to end. Phase 2 is 3D. Phase 3 is
-N-body. Phase 5 is continuous coarse-grained MD. Phase 6 is the tensor
-rung. The primitive does not change; the system gets bigger.
+Phase 1 is a 20-residue 2D HP lattice protein and Phase 2 is a 21-residue
+3D one. That is the smallest pair that exercises every rung — kernel,
+inverse, trajectory, netlist, thermodynamics, certificate — end to end,
+in two and three dimensions. Phase 3 is N-body. Phase 5 is continuous
+coarse-grained MD. Phase 6 is the tensor rung. The primitive does not
+change; the system gets bigger.
 
 ---
 

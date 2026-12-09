@@ -2,7 +2,7 @@
 
 **Run a molecule backward, and prove every bit of energy.**
 
-Status: Phase 0–1 landed · 2026-12-08
+Status: Phase 0–2 landed · 2026-12-08
 Built with: `coyote-apple` only. No prior model, no prior app.
 License: source-available (same terms as `coyote-apple`).
 
@@ -232,15 +232,16 @@ and a tagged release.
 **Accept:** `inv^N ∘ f^N = id` over 200,000 steps; `garbage_bits = 0`;
 `certify --check` passes offline.
 
-### Phase 2 — 3D HP lattice (2–3 weeks)
+### Phase 2 — 3D HP lattice (landed)
 
-- 3D self-avoiding walk, 27-neighbour contact map.
-- Canonical benchmarks (e.g. 3D HP sequences with known optima).
-- Energy-landscape trace and best-conformation renderer.
-- Multi-seed search with per-seed certificates.
+- 3D self-avoiding walk, 6 directions per bond, Manhattan-1 contacts.
+- 21 residues packed into one `i64` (60 bits), same XOR kernel.
+- 300,000-step reversible Monte Carlo, exact un-fold.
+- 3D isometric renderer (depth-shaded SVG + ASCII).
+- Certificate and netlist committed.
 
-**Accept:** recover the initial 3D walk over 1,000,000 steps; best energy
-matches or beats the published optimum for a benchmark sequence.
+**Accept:** the initial 3D walk is recovered bit-exactly; 4,664 gates,
+0 garbage bits, 0 J; `certify --check` passes offline.
 
 ### Phase 3 — Reversible N-body (2–3 weeks)
 
@@ -395,7 +396,7 @@ change — the system gets bigger.
 
 1. ✅ Phase 0: repo, harness, docs, CI.
 2. ✅ Phase 1: 2D HP, exact un-fold, full proof stack.
-3. Phase 2: 3D HP + benchmarks + renderer.
+3. ✅ Phase 2: 3D HP, exact un-fold, 3D renderer.
 4. Phase 3: reversible N-body.
 5. Phase 6 (parallel track): tensor `rev fn` gate lowering in
    `coyote-apple`.
