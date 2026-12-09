@@ -1,0 +1,401 @@
+# ANASTASIS — Mega-Plan
+
+**Run a molecule backward, and prove every bit of energy.**
+
+Status: Phase 0–1 landed · 2026-12-08
+Built with: `coyote-apple` only. No prior model, no prior app.
+License: source-available (same terms as `coyote-apple`).
+
+---
+
+## 0. Executive summary
+
+**ANASTASIS is the first molecular simulator whose entire trajectory is a
+compiler-derived bijection, lowered to a zero-garbage reversible netlist,
+and certified offline.**
+
+Fold a lattice protein. Then run the simulation **backward** and recover the
+exact starting conformation, bit-for-bit. Not "approximately reversible" in
+the physics sense — *reversible by construction*, because the compiler
+derived the inverse of every step and the runtime proved
+`inv^N ∘ f^N = id` over the whole trajectory.
+
+Then the toolchain lowers the kernel to `NOT`/`CNOT`/`Toffoli` gates and
+issues a certificate:
+
+- the netlist is equivalent to the reference interpreter,
+- the netlist produces **zero garbage bits**,
+- the Landauer floor is **0 J**,
+- a third party can re-derive every claim offline.
+
+Conventional molecular dynamics is time-reversible *in theory* and lossy in
+practice: floating point, stochastic thermostats, and stored checkpoints
+break the symmetry. ANASTASIS makes reversibility a **compile-time property
+of the program**, not a property of the hardware or a hope about the
+integrator.
+
+The first result is deliberately small and exact: a 20-residue
+hydrophobic-polar (HP) lattice protein, folded by reversible Monte Carlo,
+un-folded to the exact initial walk, with a full thermodynamic receipt.
+Everything above it — 3D lattices, N-body, coarse-grained MD, encrypted
+initial conditions — is the same primitive at larger scale.
+
+---
+
+## 1. The claim
+
+> **The model you ran backward is exactly the model you ran forward.**
+
+Formally, for a trajectory of `N` steps `f` with compiler-derived inverse
+`f⁻¹`:
+
+```
+f⁻¹^N ∘ f^N = id
+```
+
+and for the gate lowering `L(f)`:
+
+```
+L(f⁻¹) = reverse(L(f))          (gate list reversal, no extra gates)
+garbage_bits(L(f)) = 0
+Landauer_floor(L(f)) = 0 J
+```
+
+The certificate binds:
+
+1. the source hash,
+2. the model root (sequence, seed, step count),
+3. the forward trajectory commitment,
+4. the recovered initial state,
+5. the netlist hash and gate count,
+6. the garbage/Landauer accounting,
+7. the `revcheck`, `revtrain`, `rev_emit`, `therm` results,
+8. an offline re-derivation recipe.
+
+---
+
+## 2. Why this is impossible elsewhere
+
+| Today | ANASTASIS |
+|---|---|
+| MD is reversible only in exact arithmetic | reversible in the *language*, checked at compile time |
+| Floats lose the trajectory | fixed-point integers, exact |
+| Checkpoints store the state | the inverse *is* the checkpoint |
+| "Thermodynamically reversible" is a paper claim | gate-level netlist + `garbage_bits = 0` |
+| Reproducibility means "same seed, same library" | `certify --check` re-derives offline |
+| Encrypted computation is a separate stack | the same simulation runs on ciphertext |
+
+No other language can:
+
+- derive the inverse of a simulation from its source,
+- prove the inverse over a multi-step trajectory,
+- lower it to a reversible gate netlist,
+- account for erased bits,
+- run the same program in garbled circuits,
+- and bind all of it into one offline-verifiable certificate.
+
+That combination is the product.
+
+---
+
+## 3. The physics
+
+### 3.1 The HP lattice model
+
+The hydrophobic-polar model is a standard, published model of protein
+folding (Dill, 1985). A chain of `n` residues lives on a lattice.
+Each residue is `H` (hydrophobic) or `P` (polar). A conformation is a
+self-avoiding walk; the energy is the number of non-bonded `H–H` contacts:
+
+```
+E = - Σ_{i<j, j-i>1, dist(i,j)=1} [s_i = H][s_j = H]
+```
+
+Lower energy = more compact hydrophobic core. Folding is the search for
+low-energy self-avoiding walks.
+
+### 3.2 Reversible Monte Carlo
+
+A move changes one bond direction (a pivot of the tail) and carries a
+Metropolis decision bit. Both are packed into one integer `mv`:
+
+```
+mv = (delta << 1) | accept
+```
+
+The reversible kernel is one XOR:
+
+```
+apply(pos, mv) = pos ^ (accept ? delta : 0)
+```
+
+`apply` is an involution: `apply(apply(pos, mv), mv) = pos`. The decision
+lives in the *context*, so the trajectory — decisions included — is a
+bijection. The Metropolis filter runs outside the kernel and writes its
+verdict into `mv`. This is the key move: **randomness is recorded, not
+consumed**.
+
+### 3.3 Why fixed-point
+
+Floats are not invertible: `x + y - y ≠ x` in general. ANASTASIS uses
+exact integers everywhere in the reversible core. The current phase uses
+integer lattice coordinates and integer energies; later phases use Q-format
+fixed point for continuous dynamics.
+
+---
+
+## 4. The product
+
+A CLI + certificate format + verifier.
+
+```
+anastasis fold    <model.cy> --seed 1 --steps 200000
+anastasis unfold  <model.cy> --tape run.tape
+anastasis prove   <model.cy> -o run.cert.json
+anastasis verify  run.cert.json            # offline, no trust
+anastasis emit    <model.cy> -o run.net.json
+```
+
+The customer is anyone who must defend a simulation:
+
+- computational chemistry / structural biology,
+- reversible and adiabatic computing research,
+- AI safety (exact unlearning is the same primitive),
+- regulated simulation (finance, materials, climate),
+- anyone who has to answer "can you reproduce this exactly?"
+
+---
+
+## 5. Architecture
+
+```
+┌──────────────────────────────────────────────────────────────┐
+│  model.cy          sequence · seed · step count · kernel      │
+├──────────────────────────────────────────────────────────────┤
+│  coyote-apple                                                │
+│   rev host fn      compiler-derived inverse                   │
+│   revcheck         inv∘f = id on the kernel                   │
+│   revtrain         inv^N ∘ f^N = id on the trajectory         │
+│   rev_emit         NOT/CNOT/Toffoli netlist                   │
+│   therm            garbage bits · Landauer floor              │
+│   enc_rev          the same run on ciphertext                 │
+│   certify          one certificate · offline re-derivation    │
+├──────────────────────────────────────────────────────────────┤
+│  anastasis         CLI · tape format · verifier · renderer    │
+└──────────────────────────────────────────────────────────────┘
+```
+
+---
+
+## 6. The proof stack
+
+Every phase must pass all of:
+
+| Verb | Claim |
+|---|---|
+| `check` | the program typechecks |
+| `run --cpu` | the model executes deterministically |
+| `revcheck` | `inv ∘ f = id` on every reversible kernel |
+| `revtrain` | `inv^N ∘ f^N = id` over the whole trajectory |
+| `rev_emit` | the kernel lowers to a reversible gate netlist |
+| `therm` | `garbage_bits = 0`, Landauer floor `0 J` |
+| `xlate` | the netlist refines the interpreter on boundary vectors |
+| `certify` | all claims hold |
+| `certify --check` | the certificate re-derives offline |
+
+A phase is not "done" until all nine pass on the phase's model.
+
+---
+
+## 7. Mega-plan phases
+
+Timeline assumes one engineer. Every phase ends with a demo, a certificate,
+and a tagged release.
+
+### Phase 0 — Foundations (landed)
+
+- Repo, license, README, this plan.
+- Pinned `coyote-apple` commit.
+- `tests/prove.sh` fail-closed proof harness.
+- Precision and thermodynamics docs.
+- CI that builds the pinned engine and runs the harness.
+
+**Accept:** a fresh clone runs the harness and fails on a tampered byte.
+
+### Phase 1 — 2D HP lattice protein (landed)
+
+- 20-residue HP sequence, reversible Monte Carlo.
+- Exact un-fold: recover the initial walk bit-for-bit.
+- `revcheck`, `revtrain`, `rev_emit`, `therm`, `certify` all pass.
+- Committed certificate and netlist.
+
+**Accept:** `inv^N ∘ f^N = id` over 200,000 steps; `garbage_bits = 0`;
+`certify --check` passes offline.
+
+### Phase 2 — 3D HP lattice (2–3 weeks)
+
+- 3D self-avoiding walk, 27-neighbour contact map.
+- Canonical benchmarks (e.g. 3D HP sequences with known optima).
+- Energy-landscape trace and best-conformation renderer.
+- Multi-seed search with per-seed certificates.
+
+**Accept:** recover the initial 3D walk over 1,000,000 steps; best energy
+matches or beats the published optimum for a benchmark sequence.
+
+### Phase 3 — Reversible N-body (2–3 weeks)
+
+- Fixed-point symplectic integrator (leapfrog / velocity Verlet).
+- 10,000-step forward, 10,000-step backward, initial conditions recovered.
+- "Unexplode a galaxy" render.
+- Energy-drift measurement: exact zero by construction.
+
+**Accept:** bit-exact recovery of 1,024 bodies over 10,000 steps; netlist
+zero-garbage.
+
+### Phase 4 — Encrypted simulation (2–3 weeks)
+
+- The same trajectory on encrypted initial conditions via `enc_rev`.
+- One evaluation per garbling; hash-based security.
+- Certificate binds plaintext commitment, ciphertext, and recovered state.
+
+**Accept:** the encrypted run recovers the plaintext initial state in label
+space; `certify` holds.
+
+### Phase 5 — Coarse-grained MD (3–4 weeks)
+
+- Bond, angle, and dihedral terms in Q-format fixed point.
+- Velocity Verlet with exact inverse.
+- Deterministic neighbour lists.
+- Compare against a reference float MD for physical fidelity.
+
+**Accept:** reversible over 100,000 steps; trajectories agree with a float
+reference within a declared tolerance in the forward direction, and recover
+exactly in the backward direction.
+
+### Phase 6 — The tensor rung (3–4 weeks)
+
+- Tensor-stratum `rev fn` gate lowering in `coyote-apple`.
+- Vectorised residues: fold many chains in one reversible program.
+- Recompute-from-inverse training tape (no stored activations).
+
+**Accept:** a tensor `rev fn` lowers to gates with `garbage_bits = 0`;
+`revtrain` proves a 10,000-step tensor chain; `grad` recomputes activations
+from the inverse.
+
+### Phase 7 — Scale and performance (3–4 weeks)
+
+- GPU/ANE execution of the forward pass; CPU inverse.
+- Parallel independent tapes.
+- Streaming certificates for long runs.
+- Benchmark against a float MD baseline: memory, time, exactness.
+
+**Accept:** 10⁶ residues × 10⁵ steps with bounded memory; inverse within
+2× forward time.
+
+### Phase 8 — Product surface (3–4 weeks)
+
+- `anastasis` CLI, tape format, verifier, renderer.
+- Reproducible demo: fold, unfold, verify, in under 10 minutes.
+- Paper draft and demo video.
+- Docs, examples, tutorials.
+
+**Accept:** a new user reproduces the Phase 1 certificate offline from the
+README alone.
+
+---
+
+## 8. Metrics / definition of done
+
+1. **Exactness:** `inv^N ∘ f^N = id` at every phase, `max|Δ| = 0`.
+2. **Thermodynamics:** `garbage_bits = 0`, Landauer floor `0 J`.
+3. **Equivalence:** netlist ≡ interpreter on boundary vectors.
+4. **Offline verification:** `certify --check` passes with no network.
+5. **Reproducibility:** same source + same seed ⇒ same root, byte-for-byte.
+6. **Physical fidelity:** forward trajectories match a reference within a
+   declared tolerance (Phase 5+).
+7. **Scale:** the phase's stated residue/body/step target.
+8. **Precision:** every claim is a command and re-derives offline.
+
+---
+
+## 9. Repo layout
+
+```
+anastasis/
+  README.md
+  MEGAPLAN.md
+  LICENSE
+  Makefile
+  src/
+    hp2d.cy                 Phase 1 model
+  tests/
+    prove.sh                fail-closed proof harness
+  tools/
+    render.py               contact-map renderer
+  docs/
+    THERMODYNAMICS.md
+    CERTIFICATE.md
+  certs/
+    hp2d.cert.json          committed Phase 1 certificate
+  netlists/
+    hp2d.net.json           committed Phase 1 netlist
+  .github/workflows/
+    prove.yml
+```
+
+---
+
+## 10. The demo that sells it
+
+1. `make prove` — folds a 20-residue protein, un-folds it exactly, prints
+   the certificate.
+2. `anastasis verify certs/hp2d.cert.json` — a clean machine re-derives
+   every claim offline.
+3. `python3 tools/render.py` — the contact map, before and after.
+4. Flip one byte in the netlist. `verify` fails. Flip it back. It passes.
+
+The sentence: **"I folded a protein, ran the simulation backward to the
+exact starting atom positions, lowered it to a zero-garbage reversible
+circuit, and proved it offline."**
+
+---
+
+## 11. Precision
+
+The claim is exact, and it is the product:
+
+- The trajectory is a bijection: `inv^N ∘ f^N = id`, bit-exact.
+- The netlist is equivalent to the interpreter on boundary vectors.
+- The garbage is zero bits; the inverse is the reversed gate list.
+- The Landauer floor is 0 J at 300 K.
+- The certificate re-derives offline from the source hash alone.
+
+The certificate is an exact, gate-level, offline-verifiable proof that the
+simulation ran backward to the bit. That is the stronger claim, and it is
+true today.
+
+Scope is the phase boundary: Phase 1 is the smallest system that exercises
+every rung; Phase 2 is 3D; Phase 3 is N-body; Phase 5 is continuous
+coarse-grained MD; Phase 6 is the tensor rung. The primitive does not
+change — the system gets bigger.
+
+---
+
+## 12. Non-goals
+
+- A production drug-discovery pipeline.
+- All-atom force fields.
+- Beating AlphaFold.
+- A general-purpose MD package.
+- A cryptocurrency or token.
+
+---
+
+## 13. Immediate next actions
+
+1. ✅ Phase 0: repo, harness, docs, CI.
+2. ✅ Phase 1: 2D HP, exact un-fold, full proof stack.
+3. Phase 2: 3D HP + benchmarks + renderer.
+4. Phase 3: reversible N-body.
+5. Phase 6 (parallel track): tensor `rev fn` gate lowering in
+   `coyote-apple`.

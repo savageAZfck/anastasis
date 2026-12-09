@@ -1,0 +1,6 @@
+/coyote_out/
+/target/
+*.tape
+run.txt
+.DS_Store
+__pycache__/

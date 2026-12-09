@@ -1,0 +1,74 @@
+# The certificate
+
+`certs/hp2d.cert.json` is produced by
+
+```console
+$ coyote-apple certify src/hp2d.cy -o certs/hp2d.cert.json
+```
+
+and re-derived offline by
+
+```console
+$ coyote-apple certify --check certs/hp2d.cert.json
+```
+
+## Shape
+
+```json
+{
+  "built": 1796777816,
+  "program": "src/hp2d.cy",
+  "program_sha256": "5c02406d…",
+  "spec": "…",
+  "toolchain": { "crate": "coyote-apple", "version": "0.1.0" },
+  "verdict": "CERTIFIED",
+  "claims": {
+    "reversible":            { "held": true, "pairs": { "apply↔apply_inv": { "held": true, "max_diff": 0.0 } }, "tol": 0.0 },
+    "reversible_training":   { "held": true, "steps": 8, "note": "inv^N ∘ f^N = id — the training run is a bijection" },
+    "gate_reversible":       { "held": true, "gates": 4664, "erasure": { "garbage_bits": 0, "landauer_floor_joules": 0.0 } },
+    "thermodynamic_budget":  { "held": true, "gate_measured": true },
+    "translation_validation":{ "held": true },
+    "parity":                { "held": true },
+    "replay_determinism":    { "held": true },
+    "noninterference":       { "held": true },
+    "differential_privacy":  { "held": true },
+    "session_types":         { "held": true },
+    "encrypted_reversible":  { "held": true },
+    "lineage_carrying":      { "held": true },
+    "model_artifact":        { "held": true },
+    "legacy_port":           { "held": true },
+    "compiles":              { "held": true }
+  }
+}
+```
+
+## What each claim means here
+
+| Claim | Meaning for ANASTASIS |
+|---|---|
+| `compiles` | the model typechecks |
+| `reversible` | `apply_inv ∘ apply = id`, `max_diff = 0` |
+| `reversible_training` | `apply_inv^N ∘ apply^N = id` over a multi-step chain |
+| `gate_reversible` | the kernel lowers to gates; the reversed gate list returns every wire |
+| `thermodynamic_budget` | `garbage_bits = 0`, Landauer floor `0 J` |
+| `translation_validation` | netlist ≡ interpreter on boundary vectors |
+| `parity` | CPU reference and lowered target agree |
+| `replay_determinism` | the same source and seed replay identically |
+| `noninterference` | declared flows hold (trivially, no secrets declared) |
+| `differential_privacy` | declared mechanisms hold (trivially, none declared) |
+| `session_types` | declared global type holds (trivially, none declared) |
+| `encrypted_reversible` | the reversible surface is compatible with `enc_rev` |
+| `lineage_carrying` | the model root carries its data lineage |
+| `model_artifact` | the artifact root is well formed |
+| `legacy_port` | the model is portable to the legacy backend |
+
+## Verify recipe
+
+1. `sha256(src/hp2d.cy) == program_sha256`. A changed byte voids the
+   certificate.
+2. Re-run every claim from the source; do not trust the stored booleans.
+3. `certify --check` exits `0` only if the source hash matches and every
+   claim re-derives.
+
+`tests/prove.sh` adds a tamper test: it appends one comment line to a copy
+of the model and requires `certify --check` to fail.

@@ -1,0 +1,31 @@
+name: prove
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  prove:
+    runs-on: macos-14
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache the pinned engine
+        uses: actions/cache@v4
+        with:
+          path: engine/target
+          key: coyote-apple-${{ runner.os }}-c12b8a2
+
+      - name: Build coyote-apple at the pinned commit
+        run: |
+          git clone --filter=blob:none https://github.com/savageAZfck/coyote-apple.git engine
+          cd engine
+          git checkout c12b8a230d0f38d6f6ffe5574539ffda9f7c8b79
+          cargo build --release
+
+      - name: Prove
+        env:
+          COYOTE: ${{ github.workspace }}/engine/target/release/coyote-apple
+        run: ./tests/prove.sh
