@@ -78,6 +78,27 @@ decodes the forward result, and runs the *same* gate netlist backward to
 recover the input labels. The 4,664-gate circuit that proves zero garbage
 is also the circuit that runs encrypted.
 
+## The Phase 4 result
+
+| | |
+|---|---|
+| model | 3×3 mass-spring membrane, 9 bodies, open boundaries |
+| integrator | velocity Verlet: half kick · drift · half kick |
+| force law | graph Laplacian, add/sub/shift only |
+| steps | 10,000 forward, 10,000 backward |
+| un-fold | initial membrane recovered **bit-exactly** |
+| kernel | **3,946,682** `NOT`/`CNOT`/`Toffoli` gates |
+| garbage | **0 bits** |
+| Landauer floor | **0 J** |
+| certificate | all 15 claims held |
+
+![the membrane, before and after](docs/membrane.svg)
+
+The force law is a graph Laplacian — no multiplication, no division, no
+floating point — so the entire integrator lowers to reversible gates. The
+membrane is kicked, drifts, kicks again, and then the compiler-derived
+inverse runs the whole thing backward to the exact initial state.
+
 ---
 
 ## The proof
@@ -111,6 +132,10 @@ therm — src/hp2d.cy
   gates 4664  garbage 0 bits  Landauer 0.000e0 J
 ✓ pass — every declared thermodynamic bound holds
 
+$ coyote-apple rev_emit src/nbody.cy -o /tmp/nbody.net.json
+✓ rev_emit → /tmp/nbody.net.json (1 functions)
+  ✓ step gates=3946682 garbage=0 landauer=0.000e0J sha256=a26f28ff9019a52c
+
 $ coyote-apple certify --check certs/hp2d.cert.json
 ✓ certificate verified — all claims hold
 ```
@@ -118,7 +143,8 @@ $ coyote-apple certify --check certs/hp2d.cert.json
 `tests/prove.sh` runs all of it fail-closed, including a determinism check
 and a tamper test that must reject a changed byte. `tests/prove3d.sh` runs
 the identical stack on `src/hp3d.cy`: same 4,664 gates, same 0 garbage
-bits, same 0 J, same offline certificate.
+bits, same 0 J, same offline certificate. `tests/prove4.sh` runs it on
+`src/nbody.cy`: 3,946,682 gates, still zero garbage, still 0 J.
 
 ---
 
@@ -159,24 +185,26 @@ $ git clone https://github.com/savageAZfck/anastasis.git
 $ cd anastasis
 $ COYOTE=$HOME/coyote-apple/target/release/coyote-apple ./tests/prove.sh
 $ COYOTE=$HOME/coyote-apple/target/release/coyote-apple ./tests/prove3d.sh
+$ COYOTE=$HOME/coyote-apple/target/release/coyote-apple ./tests/prove4.sh
 ```
 
 Fold, un-fold, and look at it:
 
 ```console
-$ coyote-apple run src/hp2d.cy --cpu > run.txt
-$ python3 tools/render.py --in run.txt --which best --out docs/fold.svg
-
-$ coyote-apple run src/hp3d.cy --cpu > run3d.txt
-$ python3 tools/render.py --in run3d.txt --model src/hp3d.cy \
-      --which best --out docs/fold3d.svg
+$ make render
 ```
+
+`make render` runs the three models and then `tools/render.cy`, which is
+itself a Coyote program. The renderer reads the run logs and writes
+`docs/fold.svg`, `docs/fold3d.svg`, and `docs/membrane.svg`. There is no
+Python and no image library in the loop.
 
 Verify the committed certificates offline:
 
 ```console
 $ coyote-apple certify --check certs/hp2d.cert.json
 $ coyote-apple certify --check certs/hp3d.cert.json
+$ coyote-apple certify --check certs/nbody.cert.json
 ```
 
 ---
@@ -186,15 +214,19 @@ $ coyote-apple certify --check certs/hp3d.cert.json
 ```
 src/hp2d.cy             Phase 1: 2D HP lattice, 20 residues
 src/hp3d.cy             Phase 2: 3D HP lattice, 21 residues
+src/nbody.cy            Phase 4: 3x3 reversible mass-spring membrane
 tests/prove.sh          fail-closed proof harness (parameterised)
 tests/prove3d.sh        Phase 2 proof harness
-tools/render.py         2D / 3D SVG + ASCII contact-map renderer
+tests/prove4.sh         Phase 4 proof harness
+tools/render.cy         Coyote-native SVG renderer (2D, 3D, membrane)
 certs/hp2d.cert.json    Phase 1 certificate (all 15 claims)
 certs/hp3d.cert.json    Phase 2 certificate (all 15 claims)
+certs/nbody.cert.json   Phase 4 certificate (all 15 claims)
 certs/hp2d.enc.json     Phase 3 encrypted-evaluation claim (2D)
 certs/hp3d.enc.json     Phase 3 encrypted-evaluation claim (3D)
 netlists/hp2d.net.json  Phase 1 reversible netlist (4,664 gates)
 netlists/hp3d.net.json  Phase 2 reversible netlist (4,664 gates)
+netlists/nbody.manifest.json  Phase 4 netlist manifest (3,946,682 gates)
 docs/THERMODYNAMICS.md  what "zero garbage" means
 docs/CERTIFICATE.md     the certificate format and verify recipe
 MEGAPLAN.md             phases 0–8
@@ -210,8 +242,8 @@ MEGAPLAN.md             phases 0–8
 | 1 | 2D HP lattice protein, exact un-fold, full proof stack | **landed** |
 | 2 | 3D HP lattice protein, exact un-fold, full proof stack | **landed** |
 | 3 | encrypted simulation: the same kernel on 128-bit labels | **landed** |
-| 4 | reversible N-body, un-explode a galaxy | next |
-| 5 | coarse-grained MD, Q-format fixed point | planned |
+| 4 | reversible N-body: a 9-body membrane, exact un-fold | **landed** |
+| 5 | coarse-grained MD, Q-format fixed point | next |
 | 6 | tensor `rev fn` gate lowering, recompute-from-inverse | planned |
 | 7 | GPU/ANE scale, parallel tapes | planned |
 | 8 | CLI, verifier, paper, demo | planned |
@@ -237,8 +269,9 @@ Phase 1 is a 20-residue 2D HP lattice protein and Phase 2 is a 21-residue
 3D one. That is the smallest pair that exercises every rung — kernel,
 inverse, trajectory, netlist, thermodynamics, certificate — end to end,
 in two and three dimensions. Phase 3 runs the same circuit on 128-bit
-labels. Phase 4 is N-body. Phase 5 is continuous coarse-grained MD. Phase 6
-is the tensor rung. The primitive does not change; the system gets bigger.
+labels. Phase 4 is a 9-body mass-spring membrane at 3.9 million gates.
+Phase 5 is continuous coarse-grained MD. Phase 6 is the tensor rung. The
+primitive does not change; the system gets bigger.
 
 ---
 

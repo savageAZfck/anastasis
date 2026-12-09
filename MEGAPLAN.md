@@ -2,7 +2,7 @@
 
 **Run a molecule backward, and prove every bit of energy.**
 
-Status: Phase 0–3 landed · 2026-12-08
+Status: Phase 0–4 landed · 2026-12-08
 Built with: `coyote-apple` only. No prior model, no prior app.
 License: source-available (same terms as `coyote-apple`).
 
@@ -255,15 +255,17 @@ and a tagged release.
 **Accept:** `faithful=true`, `inverse_labels=true`, `collisions=0`; the
 simulator never sees the plaintext conformation. ✅
 
-### Phase 4 — Reversible N-body (3–4 weeks)
+### Phase 4 — Reversible N-body (landed)
 
-- Fixed-point symplectic integrator (leapfrog / velocity Verlet).
-- 10,000-step forward, 10,000-step backward, initial conditions recovered.
-- "Unexplode a galaxy" render.
-- Energy-drift measurement: exact zero by construction.
+- 3×3 mass-spring membrane, 9 bodies, open boundaries.
+- Velocity Verlet in exact fixed point: half kick · drift · half kick.
+- Graph-Laplacian force law in add/sub/shift only.
+- 10,000 steps forward, 10,000 steps backward, exact recovery.
+- 3,946,682-gate netlist, 0 garbage bits, 0 J.
+- Two-panel membrane renderer (initial vs final).
 
-**Accept:** bit-exact recovery of the bodies over 10,000 steps; netlist
-zero-garbage.
+**Accept:** bit-exact recovery of the membrane over 10,000 steps; netlist
+zero-garbage. ✅
 
 ### Phase 5 — Coarse-grained MD (3–4 weeks)
 
@@ -332,17 +334,25 @@ anastasis/
   Makefile
   src/
     hp2d.cy                 Phase 1 model
+    hp3d.cy                 Phase 2 model
+    nbody.cy                Phase 4 model
   tests/
     prove.sh                fail-closed proof harness
+    prove3d.sh              Phase 2 wrapper
+    prove4.sh               Phase 4 wrapper
   tools/
-    render.py               contact-map renderer
+    render.cy               Coyote-native SVG renderer
   docs/
     THERMODYNAMICS.md
     CERTIFICATE.md
   certs/
     hp2d.cert.json          committed Phase 1 certificate
+    hp3d.cert.json          committed Phase 2 certificate
+    nbody.cert.json         committed Phase 4 certificate
   netlists/
     hp2d.net.json           committed Phase 1 netlist
+    hp3d.net.json           committed Phase 2 netlist
+    nbody.manifest.json     committed Phase 4 netlist manifest
   .github/workflows/
     prove.yml
 ```
@@ -355,7 +365,7 @@ anastasis/
    the certificate.
 2. `anastasis verify certs/hp2d.cert.json` — a clean machine re-derives
    every claim offline.
-3. `python3 tools/render.py` — the contact map, before and after.
+3. `make render` — the folds and the membrane, rendered by Coyote itself.
 4. Flip one byte in the netlist. `verify` fails. Flip it back. It passes.
 
 The sentence: **"I folded a protein, ran the simulation backward to the
@@ -401,6 +411,7 @@ change — the system gets bigger.
 2. ✅ Phase 1: 2D HP, exact un-fold, full proof stack.
 3. ✅ Phase 2: 3D HP, exact un-fold, 3D renderer.
 4. ✅ Phase 3: encrypted simulation, 128-bit labels, zero collisions.
-5. Phase 4: reversible N-body.
-6. Phase 6 (parallel track): tensor `rev fn` gate lowering in
+5. ✅ Phase 4: 9-body membrane, 3,946,682 gates, exact un-fold.
+6. Phase 5: coarse-grained MD.
+7. Phase 6 (parallel track): tensor `rev fn` gate lowering in
    `coyote-apple`.

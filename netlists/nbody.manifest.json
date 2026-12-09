@@ -1,0 +1,9 @@
+{
+  "model": "src/nbody.cy",
+  "kernel": "step",
+  "gates": 3946682,
+  "garbage_bits": 0,
+  "landauer_floor_joules": 0.0,
+  "netlist_sha256": "a26f28ff9019a52c",
+  "note": "the full netlist is large; regenerate with `coyote-apple rev_emit src/nbody.cy`"
+}

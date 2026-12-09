@@ -76,9 +76,16 @@ else
 fi
 
 contains "recovered initial state"  "recovered 1" "$TMP/run1.log"
-contains "pinned final state"       "final_pos $EXPECT_FINAL_POS" "$TMP/run1.log"
-contains "pinned best energy"       "best_energy $EXPECT_BEST_ENERGY" "$TMP/run1.log"
-contains "pinned final energy"      "final_energy $EXPECT_FINAL_ENERGY" "$TMP/run1.log"
+if [ -n "${EXPECT_LINES:-}" ]; then
+  while IFS= read -r needle; do
+    [ -z "$needle" ] && continue
+    contains "pinned: $needle" "$needle" "$TMP/run1.log"
+  done <<< "$EXPECT_LINES"
+else
+  contains "pinned final state"       "final_pos $EXPECT_FINAL_POS" "$TMP/run1.log"
+  contains "pinned best energy"       "best_energy $EXPECT_BEST_ENERGY" "$TMP/run1.log"
+  contains "pinned final energy"      "final_energy $EXPECT_FINAL_ENERGY" "$TMP/run1.log"
+fi
 
 # --- 3. the kernel is an involution -----------------------------------------
 run_step "revcheck" "$TMP/revcheck.log" "$COYOTE" revcheck "$MODEL"
@@ -94,10 +101,14 @@ run_step "rev_emit" "$TMP/revemit.log" "$COYOTE" rev_emit "$MODEL" -o "$TMP/net.
 contains "netlist emitted" "garbage=0" "$TMP/revemit.log"
 
 # --- 5b. the same kernel runs on ciphertext ---------------------------------
-run_step "enc_rev" "$TMP/enc.log" "$COYOTE" enc_rev "$MODEL"
-contains "encrypted forward" "faithful=true" "$TMP/enc.log"
-contains "encrypted backward" "inverse_labels=true" "$TMP/enc.log"
-contains "no label collisions" "collisions=0" "$TMP/enc.log"
+if [ "${SKIP_ENC:-0}" = "1" ]; then
+  printf '  \033[90m-\033[0m enc_rev skipped for this phase\n'
+else
+  run_step "enc_rev" "$TMP/enc.log" "$COYOTE" enc_rev "$MODEL"
+  contains "encrypted forward" "faithful=true" "$TMP/enc.log"
+  contains "encrypted backward" "inverse_labels=true" "$TMP/enc.log"
+  contains "no label collisions" "collisions=0" "$TMP/enc.log"
+fi
 
 # --- 6. thermodynamics -------------------------------------------------------
 run_step "therm" "$TMP/therm.log" "$COYOTE" therm "$MODEL"

@@ -1,10 +1,12 @@
 # The certificate
 
-`certs/hp2d.cert.json` and `certs/hp3d.cert.json` are produced by
+`certs/hp2d.cert.json`, `certs/hp3d.cert.json`, and
+`certs/nbody.cert.json` are produced by
 
 ```console
 $ coyote-apple certify src/hp2d.cy -o certs/hp2d.cert.json
 $ coyote-apple certify src/hp3d.cy -o certs/hp3d.cert.json
+$ coyote-apple certify src/nbody.cy -o certs/nbody.cert.json
 ```
 
 and re-derived offline by
@@ -12,10 +14,13 @@ and re-derived offline by
 ```console
 $ coyote-apple certify --check certs/hp2d.cert.json
 $ coyote-apple certify --check certs/hp3d.cert.json
+$ coyote-apple certify --check certs/nbody.cert.json
 ```
 
-Both certificates have the same shape. Phase 2 binds `src/hp3d.cy`, the
-21-residue 3D run, and the same 4,664-gate / 0-garbage / 0 J netlist.
+All three certificates have the same shape. Phase 2 binds `src/hp3d.cy`,
+the 21-residue 3D run, and the same 4,664-gate / 0-garbage / 0 J netlist.
+Phase 4 binds `src/nbody.cy`, the 9-body velocity-Verlet membrane, and a
+3,946,682-gate netlist that is still 0 garbage bits and 0 J.
 
 ## Shape
 

@@ -3,5 +3,6 @@
 *.tape
 run.txt
 run3d.txt
+run4.txt
 .DS_Store
 __pycache__/

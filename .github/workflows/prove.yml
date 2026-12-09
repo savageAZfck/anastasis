@@ -34,3 +34,15 @@ jobs:
         env:
           COYOTE: ${{ github.workspace }}/engine/target/release/coyote-apple
         run: ./tests/prove3d.sh
+
+      - name: Prove Phase 4 (N-body)
+        env:
+          COYOTE: ${{ github.workspace }}/engine/target/release/coyote-apple
+        run: ./tests/prove4.sh
+
+      - name: Regenerate figures with the Coyote renderer
+        env:
+          COYOTE: ${{ github.workspace }}/engine/target/release/coyote-apple
+        run: |
+          make render
+          git diff --exit-code -- docs/fold.svg docs/fold3d.svg docs/membrane.svg

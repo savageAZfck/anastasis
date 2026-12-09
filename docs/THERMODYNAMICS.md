@@ -21,6 +21,9 @@ ANASTASIS reports two numbers per program:
 
 For Phase 1 both are zero: the kernel is an involution, the tape is the
 context of the trajectory, and the inverse consumes every bit it produced.
+Phase 2 has the same receipt on a 3D lattice. Phase 4 carries the same
+result to 3,946,682 gates: the velocity-Verlet membrane still leaves zero
+garbage, because every intermediate is uncomputed by the derived inverse.
 
 ## What `rev_emit` actually proves
 
@@ -34,7 +37,8 @@ context of the trajectory, and the inverse consumes every bit it produced.
 3. counts the wires that do not return: those are the garbage bits.
 
 Because the inverse is the reversed gate list, no extra gates are added.
-The netlist for `apply` has 4,664 gates and 0 garbage bits.
+The netlist for `apply` has 4,664 gates and 0 garbage bits; the netlist for
+the membrane `step` has 3,946,682 gates and still 0 garbage bits.
 
 ## Reading the number
 
