@@ -7,7 +7,8 @@
 //
 // Pure Coyote: reads the run logs and writes docs/fold.svg,
 // docs/fold3d.svg, and docs/membrane.svg. No Python, no external
-// renderer, no image library.
+// renderer, no image library. The output is deterministic: the same
+// logs produce the same bytes.
 
 cap fs
 
