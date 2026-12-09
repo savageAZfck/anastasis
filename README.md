@@ -286,7 +286,7 @@ MEGAPLAN.md             phases 0–8
 
 | Phase | What | State |
 |---|---|---|
-| 0 | foundations, harness, CI, docs | **landed** |
+| 0 | foundations, harness, docs | **landed** |
 | 1 | 2D HP lattice protein, exact un-fold, full proof stack | **landed** |
 | 2 | 3D HP lattice protein, exact un-fold, full proof stack | **landed** |
 | 3 | encrypted simulation: the same kernel on 128-bit labels | **landed** |

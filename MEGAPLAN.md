@@ -218,7 +218,7 @@ and a tagged release.
 - Pinned `coyote-apple` commit.
 - `tests/prove.sh` fail-closed proof harness.
 - Precision and thermodynamics docs.
-- CI that builds the pinned engine and runs the harness.
+- The fail-closed proof harness, run locally with `make prove`.
 
 **Accept:** a fresh clone runs the harness and fails on a tampered byte.
 
@@ -360,8 +360,6 @@ anastasis/
     hp3d.net.json           committed Phase 2 netlist
     nbody.manifest.json     committed Phase 4 netlist manifest
     chain.manifest.json     committed Phase 5 netlist manifest
-  .github/workflows/
-    prove.yml
 ```
 
 ---
@@ -415,7 +413,7 @@ primitive does not change — the system gets bigger.
 
 ## 13. Immediate next actions
 
-1. ✅ Phase 0: repo, harness, docs, CI.
+1. ✅ Phase 0: repo, harness, docs.
 2. ✅ Phase 1: 2D HP, exact un-fold, full proof stack.
 3. ✅ Phase 2: 3D HP, exact un-fold, 3D renderer.
 4. ✅ Phase 3: encrypted simulation, 128-bit labels, zero collisions.
