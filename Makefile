@@ -5,13 +5,14 @@ MODEL   ?= src/hp2d.cy
 MODEL3D ?= src/hp3d.cy
 MODEL4  ?= src/nbody.cy
 MODEL5  ?= src/chain.cy
+MODEL6  ?= src/cipher.cy
 
-.PHONY: all prove prove3d prove4 prove5 run run3d run4 run5 \
-        emit emit3d emit4 emit5 therm therm3d therm4 therm5 \
-        cert cert3d cert4 cert5 verify verify3d verify4 verify5 \
+.PHONY: all prove prove3d prove4 prove5 prove6 run run3d run4 run5 run6 \
+        emit emit3d emit4 emit5 emit6 therm therm3d therm4 therm5 therm6 \
+        cert cert3d cert4 cert5 cert6 verify verify3d verify4 verify5 verify6 \
         gen render clean
 
-all: prove prove3d prove4 prove5
+all: prove prove3d prove4 prove5 prove6
 
 prove:
 	COYOTE=$(COYOTE) ./tests/prove.sh
@@ -25,6 +26,9 @@ prove4:
 prove5:
 	COYOTE=$(COYOTE) ./tests/prove5.sh
 
+prove6:
+	COYOTE=$(COYOTE) ./tests/prove6.sh
+
 run:
 	$(COYOTE) run $(MODEL) --cpu > run.txt
 
@@ -36,6 +40,10 @@ run4:
 
 run5:
 	$(COYOTE) run $(MODEL5) --cpu > run5.txt
+
+# The tensor rung prints the measured CNOT schedule; the renderer reads it.
+run6:
+	$(COYOTE) rev_emit $(MODEL6) --tensor -o netlists/cipher.net.json > run6.txt
 
 emit:
 	$(COYOTE) rev_emit $(MODEL) -o netlists/hp2d.net.json
@@ -49,6 +57,9 @@ emit4:
 emit5:
 	$(COYOTE) rev_emit $(MODEL5) -o /tmp/chain.net.json
 
+emit6:
+	$(COYOTE) rev_emit $(MODEL6) --tensor -o netlists/cipher.net.json
+
 therm:
 	$(COYOTE) therm $(MODEL)
 
@@ -60,6 +71,9 @@ therm4:
 
 therm5:
 	$(COYOTE) therm $(MODEL5)
+
+therm6:
+	$(COYOTE) therm $(MODEL6)
 
 cert:
 	$(COYOTE) certify $(MODEL) -o certs/hp2d.cert.json
@@ -73,6 +87,9 @@ cert4:
 cert5:
 	$(COYOTE) certify $(MODEL5) -o certs/chain.cert.json
 
+cert6:
+	$(COYOTE) certify $(MODEL6) -o certs/cipher.cert.json
+
 verify:
 	$(COYOTE) certify --check certs/hp2d.cert.json
 
@@ -85,6 +102,9 @@ verify4:
 verify5:
 	$(COYOTE) certify --check certs/chain.cert.json
 
+verify6:
+	$(COYOTE) certify --check certs/cipher.cert.json
+
 # Regenerate the model source with the Coyote generator.
 gen:
 	$(COYOTE) run tools/gen_chain.cy --cpu
@@ -95,7 +115,8 @@ render:
 	$(COYOTE) run $(MODEL3D) --cpu > run3d.txt
 	$(COYOTE) run $(MODEL4) --cpu > run4.txt
 	$(COYOTE) run $(MODEL5) --cpu > run5.txt
+	$(COYOTE) rev_emit $(MODEL6) --tensor -o netlists/cipher.net.json > run6.txt
 	$(COYOTE) run tools/render.cy --cpu
 
 clean:
-	rm -rf coyote_out run.txt run3d.txt run4.txt run5.txt
+	rm -rf coyote_out run.txt run3d.txt run4.txt run5.txt run6.txt

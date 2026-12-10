@@ -25,12 +25,15 @@ Phase 2 has the same receipt on a 3D lattice. Phase 4 carries the same
 result to 3,946,682 gates: the velocity-Verlet membrane still leaves zero
 garbage, because every intermediate is uncomputed by the derived inverse.
 Phase 5 carries it to 26,541,792 gates: the 16-bead polymer still leaves
-zero garbage, for the same reason.
+zero garbage, for the same reason. Phase 6 carries it to the tensor
+stratum: 20,480 `CNOT` gates across three `rev fn` layers, still zero
+garbage — the tensor rung has no ancillas at all.
 
 ## What `rev_emit` actually proves
 
 `rev_emit` lowers the `rev host fn` to a netlist of `NOT`, `CNOT`, and
-`Toffoli` gates, then:
+`Toffoli` gates (`rev_emit --tensor` lowers a tensor `rev fn` to `CNOT`
+only), then:
 
 1. runs the netlist and the reference interpreter on boundary vectors and
    requires identical output (`xlate`),
@@ -42,7 +45,7 @@ Because the inverse is the reversed gate list, no extra gates are added.
 The netlist for `apply` has 4,664 gates and 0 garbage bits; the netlist for
 the membrane `step` has 3,946,682 gates and still 0 garbage bits; the
 netlist for the polymer `step` has 26,541,792 gates and still 0 garbage
-bits.
+bits; the three tensor layers total 20,480 `CNOT`s and 0 garbage bits.
 
 ## Reading the number
 

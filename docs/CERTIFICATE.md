@@ -1,13 +1,15 @@
 # The certificate
 
 `certs/hp2d.cert.json`, `certs/hp3d.cert.json`,
-`certs/nbody.cert.json`, and `certs/chain.cert.json` are produced by
+`certs/nbody.cert.json`, `certs/chain.cert.json`, and
+`certs/cipher.cert.json` are produced by
 
 ```console
 $ coyote-apple certify src/hp2d.cy -o certs/hp2d.cert.json
 $ coyote-apple certify src/hp3d.cy -o certs/hp3d.cert.json
 $ coyote-apple certify src/nbody.cy -o certs/nbody.cert.json
 $ coyote-apple certify src/chain.cy -o certs/chain.cert.json
+$ coyote-apple certify src/cipher.cy -o certs/cipher.cert.json
 ```
 
 and re-derived offline by
@@ -17,14 +19,17 @@ $ coyote-apple certify --check certs/hp2d.cert.json
 $ coyote-apple certify --check certs/hp3d.cert.json
 $ coyote-apple certify --check certs/nbody.cert.json
 $ coyote-apple certify --check certs/chain.cert.json
+$ coyote-apple certify --check certs/cipher.cert.json
 ```
 
-All four certificates have the same shape. Phase 2 binds `src/hp3d.cy`,
+All five certificates have the same shape. Phase 2 binds `src/hp3d.cy`,
 the 21-residue 3D run, and the same 4,664-gate / 0-garbage / 0 J netlist.
 Phase 4 binds `src/nbody.cy`, the 9-body velocity-Verlet membrane, and a
 3,946,682-gate netlist that is still 0 garbage bits and 0 J. Phase 5 binds
 `src/chain.cy`, the 16-bead coarse-grained polymer, and a 26,541,792-gate
-netlist that is still 0 garbage bits and 0 J.
+netlist that is still 0 garbage bits and 0 J. Phase 6 binds `src/cipher.cy`,
+the 3-layer tensor `rev fn` model, and a 20,480-gate CNOT netlist that is
+still 0 garbage bits and 0 J.
 
 ## Shape
 

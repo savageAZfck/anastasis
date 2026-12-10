@@ -15,7 +15,9 @@ every step and the runtime proved `inv^N ∘ f^N = id` over the whole run.
 
 The same primitive carries continuous dynamics: a 9-body membrane in
 Phase 4 and a 16-bead coarse-grained polymer in Phase 5, both in exact
-fixed point, both un-folded to the bit.
+fixed point, both un-folded to the bit. Phase 6 takes it to the tensor
+stratum: a `rev fn` coupling layer lowered to `CNOT`s, `x ^= F(ctx)`,
+with no ancillas and no garbage.
 
 | 2D · 20 residues · E = −8 | 3D · 21 residues · E = −12 |
 |---|---|
@@ -130,6 +132,37 @@ and the inverse recovers all 96 fields to the bit.
 
 ---
 
+## The Phase 6 result
+
+| | |
+|---|---|
+| stratum | tensor `rev fn` — the coupling layer |
+| model | 3 xor-coupling layers over a 64-lane vector |
+| update | `v ^= F(ctx)`: CNOT only, no ancillas |
+| chain | 10,000 steps forward, 10,000 backward, recovered **bit-exactly** |
+| kernel | **20,480** `CNOT` gates, `Toffoli` 0 |
+| garbage | **0 bits** |
+| Landauer floor | **0 J** |
+| lowering | `rev_emit --tensor`, a gate list per `rev fn` |
+| certificate | all 15 claims held |
+
+![the tensor rung](docs/tensor.svg)
+
+Phase 6 is the tensor rung. A tensor `rev fn` is a bijection on the
+tensor stratum: `rev fn f(state: T, ctx...) -> T`, one state thread,
+pure `let`s of context, every update targeting the state. The only
+reversible update on this rung is `v ^= e`, bitwise xor on the value's
+bit pattern — so a body that is a sequence of `v ^= <ctx alias>` lowers
+to exactly one `CNOT` per lane per bit, with no ancillas anywhere.
+
+That is the coupling primitive a RevNet is built from, `x ^= F(ctx)`,
+proved at the gate level: three layers, a 10,000-step chain, forward and
+backward, all 64 lanes recovered bit-for-bit. The inverse is not
+written: it is the reverse gate list, and the emitter checks that the
+reversed netlist restores every wire on every round.
+
+---
+
 ## The proof
 
 Every claim below is produced by the engine, not asserted by this repo:
@@ -213,7 +246,10 @@ No other language stack can do all six on the same program.
 
 Requirements: macOS on Apple silicon, Rust, and a built
 [`coyote-apple`](https://github.com/savageAZfck/coyote-apple) at commit
-`c12b8a2`.
+`458703c`, compiled against the proprietary `coyote-rev` language core
+(branch `rev-core`) — the engine's reversible compiler (`rev_lower`,
+`revck`) is not in the public MIT [`coyote`](https://github.com/savageAZfck/coyote)
+repo, so the sibling checkout must be `coyote-rev`, not `coyote`.
 
 ```console
 $ git clone https://github.com/savageAZfck/anastasis.git
@@ -222,6 +258,7 @@ $ COYOTE=$HOME/coyote-apple/target/release/coyote-apple ./tests/prove.sh
 $ COYOTE=$HOME/coyote-apple/target/release/coyote-apple ./tests/prove3d.sh
 $ COYOTE=$HOME/coyote-apple/target/release/coyote-apple ./tests/prove4.sh
 $ COYOTE=$HOME/coyote-apple/target/release/coyote-apple ./tests/prove5.sh
+$ COYOTE=$HOME/coyote-apple/target/release/coyote-apple ./tests/prove6.sh
 ```
 
 Fold, un-fold, and look at it:
@@ -230,10 +267,11 @@ Fold, un-fold, and look at it:
 $ make render
 ```
 
-`make render` runs the four models and then `tools/render.cy`, which is
+`make render` runs the five models and then `tools/render.cy`, which is
 itself a Coyote program. The renderer reads the run logs and writes
-`docs/fold.svg`, `docs/fold3d.svg`, `docs/membrane.svg`, and
-`docs/chain.svg`. There is no Python and no image library in the loop.
+`docs/fold.svg`, `docs/fold3d.svg`, `docs/membrane.svg`,
+`docs/chain.svg`, and `docs/tensor.svg`. There is no Python and no image
+library in the loop.
 
 Regenerate the Phase 5 model from its Coyote generator:
 
@@ -248,6 +286,7 @@ $ coyote-apple certify --check certs/hp2d.cert.json
 $ coyote-apple certify --check certs/hp3d.cert.json
 $ coyote-apple certify --check certs/nbody.cert.json
 $ coyote-apple certify --check certs/chain.cert.json
+$ coyote-apple certify --check certs/cipher.cert.json
 ```
 
 ---
@@ -259,22 +298,26 @@ src/hp2d.cy             Phase 1: 2D HP lattice, 20 residues
 src/hp3d.cy             Phase 2: 3D HP lattice, 21 residues
 src/nbody.cy            Phase 4: 3x3 reversible mass-spring membrane
 src/chain.cy            Phase 5: 16-bead coarse-grained polymer
+src/cipher.cy           Phase 6: 3 xor-coupling tensor layers (64 lanes)
 tests/prove.sh          fail-closed proof harness (parameterised)
 tests/prove3d.sh        Phase 2 proof harness
 tests/prove4.sh         Phase 4 proof harness
 tests/prove5.sh         Phase 5 proof harness
+tests/prove6.sh         Phase 6 proof harness
 tools/gen_chain.cy      Coyote generator for src/chain.cy
-tools/render.cy         Coyote-native SVG renderer (2D, 3D, mesh, chain)
+tools/render.cy         Coyote-native SVG renderer (2D, 3D, mesh, chain, tensor)
 certs/hp2d.cert.json    Phase 1 certificate (all 15 claims)
 certs/hp3d.cert.json    Phase 2 certificate (all 15 claims)
 certs/nbody.cert.json   Phase 4 certificate (all 15 claims)
 certs/chain.cert.json   Phase 5 certificate (all 15 claims)
+certs/cipher.cert.json  Phase 6 certificate (all 15 claims)
 certs/hp2d.enc.json     Phase 3 encrypted-evaluation claim (2D)
 certs/hp3d.enc.json     Phase 3 encrypted-evaluation claim (3D)
 netlists/hp2d.net.json  Phase 1 reversible netlist (4,664 gates)
 netlists/hp3d.net.json  Phase 2 reversible netlist (4,664 gates)
 netlists/nbody.manifest.json  Phase 4 netlist manifest (3,946,682 gates)
 netlists/chain.manifest.json  Phase 5 netlist manifest (26,541,792 gates)
+netlists/cipher.manifest.json Phase 6 netlist manifest (20,480 gates)
 docs/THERMODYNAMICS.md  what "zero garbage" means
 docs/CERTIFICATE.md     the certificate format and verify recipe
 MEGAPLAN.md             phases 0–8
@@ -292,7 +335,7 @@ MEGAPLAN.md             phases 0–8
 | 3 | encrypted simulation: the same kernel on 128-bit labels | **landed** |
 | 4 | reversible N-body: a 9-body membrane, exact un-fold | **landed** |
 | 5 | coarse-grained MD: a 16-bead polymer, exact un-fold | **landed** |
-| 6 | tensor `rev fn` gate lowering, recompute-from-inverse | planned |
+| 6 | tensor `rev fn` gate lowering, recompute-from-inverse | **landed** |
 | 7 | GPU/ANE scale, parallel tapes | planned |
 | 8 | CLI, verifier, paper, demo | planned |
 

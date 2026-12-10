@@ -454,6 +454,81 @@ host fn render_mesh(init: Coords, fin: Coords, steps: i64, recovered: i64,
     return 0;
 }
 
+
+// Phase 6 — the tensor rung. One bar per coupling layer, length
+// proportional to the measured CNOT count from `rev_emit --tensor`.
+host fn tensor_row(svg: str, name: str, count: i64, y: i64, gmax: i64,
+                   span: i64, left: i64, shade: i64) -> str {
+    let w = i64(f64(span) * f64(count) / f64(gmax));
+    var acc = svg + "\n<text x=\"" + str(left - 140) + "\" y=\"" + str(y + 20)
+        + "\" font-family=\"ui-monospace,Menlo,monospace\" font-size=\"13\" fill=\"#374151\">"
+        + name + "</text>";
+    acc = acc + "\n<rect x=\"" + str(left) + "\" y=\"" + str(y)
+        + "\" width=\"" + str(w) + "\" height=\"28\" rx=\"4\" fill=\"rgb("
+        + str(shade) + "," + str(shade + 40) + "," + str(shade + 80) + ")\"/>";
+    acc = acc + "\n<text x=\"" + str(left + w + 10) + "\" y=\"" + str(y + 19)
+        + "\" font-family=\"ui-monospace,Menlo,monospace\" font-size=\"12\" fill=\"#6b7280\">"
+        + str(count) + " CNOT</text>";
+    return acc;
+}
+
+host fn render_tensor(g1: i64, g2: i64, g3: i64, path: str) -> i64 {
+    let width = 760;
+    let height = 300;
+    let pad = 40;
+    let row = 54;
+    let left = 210;
+    let span = width - left - 130;
+    var gmax = g1;
+    if g2 > gmax { gmax = g2; }
+    if g3 > gmax { gmax = g3; }
+    var svg = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"" + str(width)
+        + "\" height=\"" + str(height) + "\" viewBox=\"0 0 " + str(width) + " "
+        + str(height) + "\">";
+    svg = svg + "\n<rect width=\"100%\" height=\"100%\" fill=\"#ffffff\"/>";
+    svg = svg + "\n<text x=\"" + str(pad) + "\" y=\"" + str(pad)
+        + "\" font-family=\"ui-monospace,Menlo,monospace\" font-size=\"15\" fill=\"#111827\">"
+        + "Phase 6 — tensor rev fn, CNOT count per coupling layer</text>";
+
+    svg = tensor_row(svg, "keystream", g1, pad + 46, gmax, span, left, 40);
+    svg = tensor_row(svg, "coupling", g2, pad + 46 + row, gmax, span, left, 70);
+    svg = tensor_row(svg, "rounds", g3, pad + 46 + row * 2, gmax, span, left, 100);
+
+    svg = svg + "\n<text x=\"" + str(pad) + "\" y=\"" + str(height - 34)
+        + "\" font-family=\"ui-monospace,Menlo,monospace\" font-size=\"12\" fill=\"#6b7280\">"
+        + "x ^= F(ctx) · CNOT only · no ancillas · inverse = reverse gate list</text>";
+    svg = svg + "\n<text x=\"" + str(pad) + "\" y=\"" + str(height - 16)
+        + "\" font-family=\"ui-monospace,Menlo,monospace\" font-size=\"12\" fill=\"#6b7280\">"
+        + "garbage_bits = 0 · Landauer = 0 J · 10,000-step chain recovered bit-exact</text>";
+    svg = svg + "\n</svg>\n";
+    write_file(path, svg);
+    print("wrote", path);
+    return 0;
+}
+
+/// The k-th `gates=N` token across all lines of `text`, in order.
+host fn nth_gates(text: str, k: i64) -> i64 {
+    let lines = split(text, "\n");
+    var seen = 0;
+    var i = 0;
+    while i < len(lines) {
+        let p = split(lines[i], " ");
+        var j = 0;
+        while j < len(p) {
+            let kv = split(p[j], "=");
+            if len(kv) == 2 && kv[0] == "gates" {
+                if seen == k {
+                    return i64(parse_num(kv[1]));
+                }
+                seen += 1;
+            }
+            j += 1;
+        }
+        i += 1;
+    }
+    return 0;
+}
+
 host fn render_chain(init: Coords, fin: Coords, steps: i64, recovered: i64,
                      path: str) -> i64 {
     let ca = 0.8290375725550417;
@@ -626,5 +701,9 @@ host fn main() -> i64 {
     let c_fin = parse_coords(run5, "final_coord");
     render_chain(c_init, c_fin, meta_int(run5, "steps"), meta_int(run5, "recovered"),
                  "docs/chain.svg");
+
+    let run6 = read_file("run6.txt");
+    render_tensor(nth_gates(run6, 0), nth_gates(run6, 1), nth_gates(run6, 2),
+                  "docs/tensor.svg");
     return 0;
 }

@@ -1,0 +1,16 @@
+{
+  "model": "src/cipher.cy",
+  "stratum": "tensor",
+  "kernel": "rev fn",
+  "lanes": 64,
+  "bits_per_elem": 32,
+  "functions": [
+    {"name": "coupling", "gates": 6144, "cnot": 6144, "toffoli": 0, "netlist_sha256": "b72f9cd18964c5a6"},
+    {"name": "keystream", "gates": 6144, "cnot": 6144, "toffoli": 0, "netlist_sha256": "24ab7812b7541999"},
+    {"name": "rounds", "gates": 8192, "cnot": 8192, "toffoli": 0, "netlist_sha256": "d217c1a00b36cc70"}
+  ],
+  "gates": 20480,
+  "garbage_bits": 0,
+  "landauer_floor_joules": 0.0,
+  "note": "regenerate with `coyote-apple rev_emit src/cipher.cy --tensor -o netlists/cipher.net.json`"
+}

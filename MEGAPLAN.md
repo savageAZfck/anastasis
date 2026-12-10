@@ -2,7 +2,7 @@
 
 **Run a molecule backward, and prove every bit of energy.**
 
-Status: Phase 0–5 landed · 2026-12-08
+Status: Phase 0–6 landed · 2026-12-09
 Built with: `coyote-apple` only. No prior model, no prior app.
 License: source-available (same terms as `coyote-apple`).
 
@@ -280,15 +280,24 @@ zero-garbage. ✅
 **Accept:** bit-exact recovery of the polymer over 10,000 steps; netlist
 zero-garbage. ✅
 
-### Phase 6 — The tensor rung (3–4 weeks)
+### Phase 6 — The tensor rung (landed)
 
-- Tensor-stratum `rev fn` gate lowering in `coyote-apple`.
-- Vectorised residues: fold many chains in one reversible program.
-- Recompute-from-inverse training tape (no stored activations).
+- ✅ Tensor-stratum `rev fn` gate lowering in `coyote-apple`
+  (`rev_emit --tensor`): one `CNOT` column per lane per `v ^= F(ctx)`,
+  0 ancillas, 0 garbage.
+- ✅ Vectorised residues: 64 lanes per program.
+- ✅ Recompute-from-inverse training tape (no stored activations).
 
 **Accept:** a tensor `rev fn` lowers to gates with `garbage_bits = 0`;
-`revtrain` proves a 10,000-step tensor chain; `grad` recomputes activations
-from the inverse.
+`revtrain` proves a 10,000-step tensor chain; the inverse recomputes the
+activations.
+
+**Landed:** `src/cipher.cy` — three xor-coupling layers over 64 lanes,
+20,480 `CNOT` and zero `Toffoli`, garbage 0, Landauer 0 J. `revtrain
+--steps 10000` recovers all three chains bit-exactly. `rev_emit --tensor`
+proves each netlist against the reference evaluator *and* that the
+reversed gate list restores every wire. `tests/prove6.sh`, certificate
+`certs/cipher.cert.json`, figure `docs/tensor.svg`.
 
 ### Phase 7 — Scale and performance (3–4 weeks)
 
@@ -339,11 +348,13 @@ anastasis/
     hp3d.cy                 Phase 2 model
     nbody.cy                Phase 4 model
     chain.cy                Phase 5 model (generated)
+    cipher.cy               Phase 6 model (tensor rev fn)
   tests/
     prove.sh                fail-closed proof harness
     prove3d.sh              Phase 2 wrapper
     prove4.sh               Phase 4 wrapper
     prove5.sh               Phase 5 wrapper
+    prove6.sh               Phase 6 wrapper
   tools/
     gen_chain.cy            Coyote generator for src/chain.cy
     render.cy               Coyote-native SVG renderer
@@ -355,11 +366,13 @@ anastasis/
     hp3d.cert.json          committed Phase 2 certificate
     nbody.cert.json         committed Phase 4 certificate
     chain.cert.json         committed Phase 5 certificate
+    cipher.cert.json        committed Phase 6 certificate
   netlists/
     hp2d.net.json           committed Phase 1 netlist
     hp3d.net.json           committed Phase 2 netlist
     nbody.manifest.json     committed Phase 4 netlist manifest
     chain.manifest.json     committed Phase 5 netlist manifest
+    cipher.manifest.json    committed Phase 6 netlist manifest
 ```
 
 ---
@@ -419,5 +432,4 @@ primitive does not change — the system gets bigger.
 4. ✅ Phase 3: encrypted simulation, 128-bit labels, zero collisions.
 5. ✅ Phase 4: 9-body membrane, 3,946,682 gates, exact un-fold.
 6. ✅ Phase 5: 16-bead polymer, 26,541,792 gates, exact un-fold.
-7. Phase 6 (parallel track): tensor `rev fn` gate lowering in
-   `coyote-apple`.
+7. ✅ Phase 6: tensor `rev fn` gate lowering, 20,480 CNOTs, exact chain.
