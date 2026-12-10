@@ -1,0 +1,241 @@
+#!/usr/bin/env bash
+# anastasis — the product CLI.
+#
+#   anastasis tape      regenerate tapes/cipher.tape from the model
+#   anastasis verify    re-derive a tape offline (hashes + run + certificate)
+#   anastasis demo      fold, unfold, certify, verify — end to end, timed
+#   anastasis doctor    check the engine, the sibling core, and the artifacts
+#   anastasis version   print the CLI, engine, and tape format versions
+#
+# The CLI is a thin, deterministic driver over `coyote-apple`. It never
+# downloads anything and never trusts a stored result: `verify` recomputes
+# the trajectory digest and re-checks the certificate from the program.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$ROOT"
+
+VERSION="0.8.0"
+TAPE_FORMAT="anastasis-tape/1"
+MODEL="src/cipher.cy"
+CERT="certs/cipher.cert.json"
+TAPE="tapes/cipher.tape"
+LANES="${LANES:-1000000}"
+STEPS="${STEPS:-10000}"
+THREADS="${THREADS:-8}"
+
+find_engine() {
+  if [ -n "${COYOTE:-}" ]; then
+    printf '%s\n' "$COYOTE"
+  elif command -v coyote-apple >/dev/null 2>&1; then
+    command -v coyote-apple
+  elif [ -x "$HOME/coyote-apple/target/release/coyote-apple" ]; then
+    printf '%s\n' "$HOME/coyote-apple/target/release/coyote-apple"
+  elif [ -x "$ROOT/../coyote-apple/target/release/coyote-apple" ]; then
+    printf '%s\n' "$ROOT/../coyote-apple/target/release/coyote-apple"
+  else
+    printf 'error: coyote-apple not found; set COYOTE=/path/to/coyote-apple\n' >&2
+    return 2
+  fi
+}
+COYOTE="$(find_engine)"
+
+sha() { shasum -a 256 "$1" | awk '{print $1}'; }
+jstr() { sed -n "s/.*\"$2\": \"\\([^\"]*\\)\".*/\\1/p" "$1" | head -1; }
+jnum() { sed -n "s/.*\"$2\": \\([0-9][0-9]*\\).*/\\1/p" "$1" | head -1; }
+
+ok()   { printf '  \033[32m✓\033[0m %s\n' "$1"; }
+bad()  { printf '  \033[31m✗\033[0m %s\n' "$1"; }
+step() { printf '\n\033[1m%s\033[0m\n' "$1"; }
+
+cmd_version() {
+  printf 'anastasis %s\n' "$VERSION"
+  printf 'tape format %s\n' "$TAPE_FORMAT"
+  printf 'engine %s\n' "$COYOTE"
+  printf 'model %s\n' "$MODEL"
+}
+
+cmd_tape() {
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --lanes) LANES="$2"; shift 2 ;;
+      --steps) STEPS="$2"; shift 2 ;;
+      --threads) THREADS="$2"; shift 2 ;;
+      *) printf 'anastasis tape: unknown option %s\n' "$1" >&2; return 2 ;;
+    esac
+  done
+  step "1/2  run the emitted schedule at ${LANES} lanes × ${STEPS} steps"
+  "$COYOTE" revscale "$MODEL" --lanes "$LANES" --steps "$STEPS" \
+    --threads "$THREADS" --stream > run7.txt
+  tail -3 run7.txt | sed 's/^/  /'
+  step "2/2  bind the artifacts into a tape (Coyote)"
+  mkdir -p tapes
+  "$COYOTE" run tools/tape.cy --cpu | sed 's/^/  /'
+  ok "wrote $TAPE"
+}
+
+# Recompute every field of a tape from the program and the certificate.
+cmd_verify() {
+  local tape="${1:-$TAPE}"
+  if [ ! -f "$tape" ]; then
+    bad "tape not found: $tape"
+    return 1
+  fi
+  local fail=0
+  local fmt prog prog_sha cert cert_sha fn lanes steps state naive want
+  fmt="$(jstr "$tape" format)"
+  prog="$(jstr "$tape" program)"
+  prog_sha="$(jstr "$tape" program_sha256)"
+  cert="$(jstr "$tape" certificate)"
+  cert_sha="$(jstr "$tape" certificate_sha256)"
+  fn="$(jstr "$tape" function)"
+  lanes="$(jnum "$tape" lanes)"
+  steps="$(jnum "$tape" steps)"
+  state="$(jnum "$tape" state_bytes)"
+  naive="$(jnum "$tape" naive_tape_bytes)"
+  want="$(jstr "$tape" value)"
+
+  printf 'tape %s\n' "$tape"
+  printf '  format     %s\n' "$fmt"
+  printf '  program    %s  %s\n' "$prog" "$prog_sha"
+  printf '  run        %s × %s steps, fn %s\n' "$lanes" "$steps" "$fn"
+  printf '  digest     %s\n' "$want"
+
+  [ "$fmt" = "$TAPE_FORMAT" ] || { bad "unknown tape format: $fmt"; fail=1; }
+  [ -f "$prog" ] || { bad "program missing: $prog"; return 1; }
+  if [ "$(sha "$prog")" = "$prog_sha" ]; then
+    ok "program hash matches the tape"
+  else
+    bad "program hash does not match the tape"
+    fail=1
+  fi
+  [ -f "$cert" ] || { bad "certificate missing: $cert"; return 1; }
+  if [ "$(sha "$cert")" = "$cert_sha" ]; then
+    ok "certificate hash matches the tape"
+  else
+    bad "certificate hash does not match the tape"
+    fail=1
+  fi
+
+  step "re-derive the certificate offline"
+  if "$COYOTE" certify --check "$cert" | grep -q 'certificate verified'; then
+    ok "every claim in $cert holds"
+  else
+    bad "certificate did not verify"
+    fail=1
+  fi
+
+  step "replay the trajectory and recompute its digest"
+  local out
+  out="$("$COYOTE" revscale "$prog" --fn "$fn" --lanes "$lanes" \
+    --steps "$steps" --stream --json)"
+  local got_state got_rec got_dig
+  got_state="$(printf '%s' "$out" | sed -n 's/.*"state_bytes":\([0-9][0-9]*\).*/\1/p')"
+  got_rec="$(printf '%s' "$out" | sed -n 's/.*"recovered":\([a-z]*\).*/\1/p')"
+  got_dig="$(printf '%s' "$out" | sed -n 's/.*"stream_digest":"\([0-9a-f]*\)".*/\1/p')"
+
+  if [ "$got_rec" = "true" ]; then
+    ok "the emitted circuit recovered bit-exactly"
+  else
+    bad "the replay did not recover"
+    fail=1
+  fi
+  if [ "$got_state" = "$state" ]; then
+    ok "live state is $got_state B (bounded, matches the tape)"
+  else
+    bad "live state $got_state B does not match the tape ($state B)"
+    fail=1
+  fi
+  if [ "$got_dig" = "$want" ]; then
+    ok "streaming digest reproduced: $got_dig"
+  else
+    bad "streaming digest $got_dig != tape $want"
+    fail=1
+  fi
+  if [ -n "$naive" ] && [ "$naive" -gt "$state" ]; then
+    ok "a store-every-step tape would need $naive B"
+  fi
+
+  echo
+  if [ "$fail" -eq 0 ]; then
+    printf '\033[32m✓ tape verified — program, certificate, and trajectory agree\033[0m\n'
+  else
+    printf '\033[31m✗ tape verification failed\033[0m\n'
+    return 1
+  fi
+}
+
+cmd_demo() {
+  local t0 t1
+  t0="$(date +%s)"
+  step "1/5  fold — 20-residue 2D HP lattice"
+  "$COYOTE" run src/hp2d.cy --cpu | sed -n '1,3p' | sed 's/^/  /'
+  step "2/5  unfold — inverse recomputation (inv ∘ f = id)"
+  "$COYOTE" revcheck src/hp2d.cy | tail -4 | sed 's/^/  /'
+  step "3/5  certify — offline certificate check"
+  "$COYOTE" certify --check certs/hp2d.cert.json | tail -1 | sed 's/^/  /'
+  step "4/5  tape — regenerate and verify the tensor-rung tape"
+  cmd_tape >/dev/null
+  cmd_verify "$TAPE" | tail -4
+  step "5/5  render — Coyote-native figures"
+  "$COYOTE" run tools/render.cy --cpu | tail -3 | sed 's/^/  /'
+  t1="$(date +%s)"
+  local secs=$((t1 - t0))
+  echo
+  printf 'demo wall time: %ss (%s min %ss)\n' "$secs" "$((secs / 60))" "$((secs % 60))"
+  if [ "$secs" -lt 600 ]; then
+    printf '\033[32m✓ demo reproduced end to end in under 10 minutes\033[0m\n'
+  else
+    printf '\033[31m✗ demo exceeded 10 minutes\033[0m\n'
+    return 1
+  fi
+}
+
+cmd_doctor() {
+  local fail=0
+  echo "anastasis doctor"
+  if [ -x "$COYOTE" ]; then ok "engine: $COYOTE"; else bad "engine not executable"; fail=1; fi
+  if "$COYOTE" --version >/dev/null 2>&1; then
+    ok "engine responds: $("$COYOTE" --version 2>&1 | head -1)"
+  fi
+  if [ -d "$ROOT/../coyote-rev" ] || [ -d "$HOME/coyote-rev" ]; then
+    ok "proprietary core checkout present (coyote-rev)"
+  else
+    ok "engine is prebuilt; no core checkout needed to verify"
+  fi
+  for c in certs/*.cert.json; do
+    if "$COYOTE" certify --check "$c" 2>/dev/null | grep -q 'certificate verified'; then
+      ok "$c"
+    else
+      bad "$c did not verify"
+      fail=1
+    fi
+  done
+  if [ -f "$TAPE" ]; then
+    if cmd_verify "$TAPE" >/dev/null 2>&1; then ok "$TAPE"; else bad "$TAPE did not verify"; fail=1; fi
+  else
+    bad "$TAPE missing (run: anastasis tape)"
+    fail=1
+  fi
+  echo
+  if [ "$fail" -eq 0 ]; then
+    printf '\033[32m✓ environment is ready\033[0m\n'
+  else
+    printf '\033[31m✗ doctor found problems\033[0m\n'
+    return 1
+  fi
+}
+
+usage() {
+  sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'
+}
+
+case "${1:-}" in
+  tape) shift; cmd_tape "$@" ;;
+  verify) shift; cmd_verify "$@" ;;
+  demo) shift; cmd_demo ;;
+  doctor) cmd_doctor ;;
+  version|--version|-V) cmd_version ;;
+  ""|-h|--help|help) usage ;;
+  *) printf 'anastasis: unknown command %s\n\n' "$1" >&2; usage; exit 2 ;;
+esac

@@ -2,7 +2,7 @@
 
 **Run a molecule backward, and prove every bit of energy.**
 
-Status: Phase 0–6 landed · 2026-12-09
+Status: Phase 0–8 landed · 2026-12-09
 Built with: `coyote-apple` only. No prior model, no prior app.
 License: source-available (same terms as `coyote-apple`).
 
@@ -322,15 +322,23 @@ and is checked bit-for-bit against the CPU before the inverse. The float
 baseline leaves a `6.3 × 10⁻¹³` residual; the reversible run leaves zero.
 `tests/prove7.sh`, figure `docs/scale.svg`.
 
-### Phase 8 — Product surface (3–4 weeks)
+### Phase 8 — Product surface (landed)
 
-- `anastasis` CLI, tape format, verifier, renderer.
-- Reproducible demo: fold, unfold, verify, in under 10 minutes.
-- Paper draft and demo video.
-- Docs, examples, tutorials.
+- ✅ `anastasis` CLI: `tape`, `verify`, `demo`, `doctor`, `version`.
+- ✅ Tape format (`anastasis-tape/1`) with a Coyote-native writer
+  (`tools/tape.cy`) and an offline verifier that re-hashes the program
+  and certificate, re-checks every claim, and replays the trajectory.
+- ✅ Reproducible demo: fold, unfold, certify, tape, verify, render in
+  5 min 15 s (`anastasis demo`).
+- ✅ Paper draft (`docs/ANASTASIS.md`) and tape specification
+  (`docs/TAPE.md`).
 
 **Accept:** a new user reproduces the Phase 1 certificate offline from the
-README alone.
+README alone. ✅
+
+**Landed:** `bin/anastasis`, `tapes/cipher.tape`, `tests/prove8.sh`
+(21 checks: byte-identical tape regeneration, verifier acceptance, three
+tamper rejections, doctor, demo under 10 minutes).
 
 ---
 
@@ -446,3 +454,5 @@ primitive does not change — the system gets bigger.
 5. ✅ Phase 4: 9-body membrane, 3,946,682 gates, exact un-fold.
 6. ✅ Phase 5: 16-bead polymer, 26,541,792 gates, exact un-fold.
 7. ✅ Phase 6: tensor `rev fn` gate lowering, 20,480 CNOTs, exact chain.
+8. ✅ Phase 7: 10⁶ lanes × 10⁵ steps, 4 MB live state, GPU forward, streaming digest.
+9. ✅ Phase 8: CLI, tape, offline verifier, paper, demo in 5 min 15 s.

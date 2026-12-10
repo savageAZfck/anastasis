@@ -13,13 +13,14 @@ SCALE_LANES ?= 1000000
 SCALE_STEPS ?= 10000
 SCALE_THREADS ?= 8
 
-.PHONY: all prove prove3d prove4 prove5 prove6 prove7 \
+.PHONY: all prove prove3d prove4 prove5 prove6 prove7 prove8 \
         run run3d run4 run5 run6 run7 scale scale-full \
+        tape verify-tape demo doctor \
         emit emit3d emit4 emit5 emit6 therm therm3d therm4 therm5 therm6 \
         cert cert3d cert4 cert5 cert6 verify verify3d verify4 verify5 verify6 \
         gen render clean
 
-all: prove prove3d prove4 prove5 prove6 prove7
+all: prove prove3d prove4 prove5 prove6 prove7 prove8
 
 prove:
 	COYOTE=$(COYOTE) ./tests/prove.sh
@@ -38,6 +39,9 @@ prove6:
 
 prove7:
 	COYOTE=$(COYOTE) ./tests/prove7.sh
+
+prove8:
+	COYOTE=$(COYOTE) ./tests/prove8.sh
 
 run:
 	$(COYOTE) run $(MODEL) --cpu > run.txt
@@ -142,6 +146,19 @@ render:
 	$(COYOTE) revscale $(MODEL6) --lanes $(SCALE_LANES) --steps $(SCALE_STEPS) \
 		--threads $(SCALE_THREADS) > run7.txt
 	$(COYOTE) run tools/render.cy --cpu
+
+# Phase 8 — product surface. The CLI is a deterministic driver over the engine.
+tape:
+	./bin/anastasis tape
+
+verify-tape:
+	./bin/anastasis verify tapes/cipher.tape
+
+demo:
+	./bin/anastasis demo
+
+doctor:
+	./bin/anastasis doctor
 
 clean:
 	rm -rf coyote_out run.txt run3d.txt run4.txt run5.txt run6.txt run7.txt

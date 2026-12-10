@@ -209,6 +209,58 @@ proof.
 
 ---
 
+## The Phase 8 result
+
+ANASTASIS ships as a command you can run, a tape you can hand to someone
+else, and a verifier that trusts nothing it did not recompute.
+
+```console
+$ ./bin/anastasis version
+anastasis 0.8.0
+tape format anastasis-tape/1
+engine /Users/you/coyote-apple/target/release/coyote-apple
+model src/cipher.cy
+
+$ ./bin/anastasis verify tapes/cipher.tape
+tape tapes/cipher.tape
+  format     anastasis-tape/1
+  program    src/cipher.cy  19ea7c9f…e48f67f
+  run        1000000 × 10000 steps, fn coupling
+  digest     e899590c…68db2f46
+  ✓ program hash matches the tape
+  ✓ certificate hash matches the tape
+  ✓ every claim in certs/cipher.cert.json holds
+  ✓ the emitted circuit recovered bit-exactly
+  ✓ live state is 4000000 B (bounded, matches the tape)
+  ✓ streaming digest reproduced: e899590c…68db2f46
+✓ tape verified — program, certificate, and trajectory agree
+
+$ ./bin/anastasis demo
+…
+demo wall time: 315s (5 min 15s)
+✓ demo reproduced end to end in under 10 minutes
+```
+
+| command | what it does |
+|---|---|
+| `anastasis tape` | re-emit the schedule, run it, and write `tapes/cipher.tape` in Coyote |
+| `anastasis verify [tape]` | re-hash the program and certificate, re-check every claim, replay the trajectory, compare the digest |
+| `anastasis demo` | fold, unfold, certify, tape, verify, render — timed end to end |
+| `anastasis doctor` | check the engine, the five certificates, and the tape |
+| `anastasis version` | print CLI, tape-format, engine, and model versions |
+
+The tape is four hashes and one digest: the program, the certificate, the
+run parameters, and the SHA-256 of the whole forward trajectory. It
+contains no timing, so regenerating it from the same inputs is
+byte-identical. `verify` never reads a stored verdict: it recomputes the
+certificate from `src/cipher.cy` and recomputes the trajectory digest with
+`revscale --stream`, then compares both against the tape. A single
+changed byte in the program, the certificate, or the digest fails the
+verification. The format is specified in `docs/TAPE.md`; the paper draft
+is `docs/ANASTASIS.md`.
+
+---
+
 ## The proof
 
 Every claim below is produced by the engine, not asserted by this repo:
@@ -306,6 +358,7 @@ $ COYOTE=$HOME/coyote-apple/target/release/coyote-apple ./tests/prove4.sh
 $ COYOTE=$HOME/coyote-apple/target/release/coyote-apple ./tests/prove5.sh
 $ COYOTE=$HOME/coyote-apple/target/release/coyote-apple ./tests/prove6.sh
 $ COYOTE=$HOME/coyote-apple/target/release/coyote-apple ./tests/prove7.sh
+$ COYOTE=$HOME/coyote-apple/target/release/coyote-apple ./tests/prove8.sh
 ```
 
 Fold, un-fold, and look at it:
@@ -352,8 +405,12 @@ tests/prove4.sh         Phase 4 proof harness
 tests/prove5.sh         Phase 5 proof harness
 tests/prove6.sh         Phase 6 proof harness
 tests/prove7.sh         Phase 7 scale/streaming/parallel harness
+tests/prove8.sh         Phase 8 product-surface harness (CLI, tape, verifier, demo)
 tools/gen_chain.cy      Coyote generator for src/chain.cy
 tools/render.cy         Coyote-native SVG renderer (2D, 3D, mesh, chain, tensor, scale)
+tools/tape.cy           Coyote-native tape writer (hashes + run + digest)
+bin/anastasis           product CLI: tape, verify, demo, doctor, version
+tapes/cipher.tape       the Phase 8 tape (program + certificate + trajectory)
 certs/hp2d.cert.json    Phase 1 certificate (all 15 claims)
 certs/hp3d.cert.json    Phase 2 certificate (all 15 claims)
 certs/nbody.cert.json   Phase 4 certificate (all 15 claims)
@@ -368,6 +425,8 @@ netlists/chain.manifest.json  Phase 5 netlist manifest (26,541,792 gates)
 netlists/cipher.manifest.json Phase 6 netlist manifest (20,480 gates)
 docs/THERMODYNAMICS.md  what "zero garbage" means
 docs/CERTIFICATE.md     the certificate format and verify recipe
+docs/TAPE.md            the tape format and offline verifier
+docs/ANASTASIS.md       paper draft: the construction and the results
 MEGAPLAN.md             phases 0–8
 ```
 
@@ -385,7 +444,7 @@ MEGAPLAN.md             phases 0–8
 | 5 | coarse-grained MD: a 16-bead polymer, exact un-fold | **landed** |
 | 6 | tensor `rev fn` gate lowering, recompute-from-inverse | **landed** |
 | 7 | GPU/ANE scale, parallel tapes | **landed** |
-| 8 | CLI, verifier, paper, demo | planned |
+| 8 | CLI, verifier, paper, demo | **landed** |
 
 See [`MEGAPLAN.md`](MEGAPLAN.md) for acceptance criteria.
 

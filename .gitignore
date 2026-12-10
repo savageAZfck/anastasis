@@ -1,6 +1,5 @@
 /coyote_out/
 /target/
-*.tape
 run.txt
 run3d.txt
 run4.txt
