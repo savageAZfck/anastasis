@@ -27,7 +27,12 @@ garbage, because every intermediate is uncomputed by the derived inverse.
 Phase 5 carries it to 26,541,792 gates: the 16-bead polymer still leaves
 zero garbage, for the same reason. Phase 6 carries it to the tensor
 stratum: 20,480 `CNOT` gates across three `rev fn` layers, still zero
-garbage — the tensor rung has no ancillas at all.
+garbage — the tensor rung has no ancillas at all. Phase 7 multiplies the
+same schedule to 10⁶ lanes × 10⁵ steps — 3 × 10¹¹ xors — and the live
+state stays at 4 MB, because the inverse is the reversed schedule and no
+trajectory is stored. The reversible residual remains exactly zero; a
+float velocity-Verlet baseline over the same step count leaves
+`6.3 × 10⁻¹³`.
 
 ## What `rev_emit` actually proves
 

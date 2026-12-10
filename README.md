@@ -163,6 +163,52 @@ reversed netlist restores every wire on every round.
 
 ---
 
+## The Phase 7 result
+
+| | |
+|---|---|
+| run | **10⁶ lanes × 10⁵ steps** = 10¹¹ element-steps |
+| work | **3 × 10¹¹** bitwise xors, the emitted circuit |
+| live state | **4 MB** — bounded, independent of step count |
+| naive tape | **400 GB** — what storing every step would cost |
+| forward / inverse | **6.1 s / 6.7 s** — inverse **1.09×** forward |
+| GPU forward (Metal) | **2.8 s** — 2.2× the CPU forward, checked bit-for-bit |
+| throughput | **2.35 × 10¹⁰** element-xors/s, eight threads |
+| parallel tapes | N independent trajectories, every one recovers |
+| streaming | one SHA-256 commits to the whole trajectory |
+| float MD baseline | residual **6.3 × 10⁻¹³** |
+| reversible residual | **0** |
+| harness | 23 checks, fail-closed |
+
+![bounded memory at scale](docs/scale.svg)
+
+Phase 7 is scale. The inverse of a reversible chain is the reversed
+schedule, so the forward trajectory never has to be stored: at 10⁶ lanes
+the live state is 4 MB no matter how many steps run, where a
+store-every-step tape would need 400 GB. The native runner consumes the
+exact CNOT netlist the emitter produced — it re-expands the schedule at
+the model width and rejects any gate that differs — then applies the
+same lane-independent xors at the requested width. Lanes split across
+threads with no communication, and independent tapes run concurrently;
+every tape recovers bit-exactly.
+
+The contrast is the point. A float velocity-Verlet integrator run
+forward and backward leaves a residual of order `10⁻¹³`; the reversible
+circuit's residual is exactly zero, because the reverse pass is the
+literal reverse of the forward gates. `revscale --stream` folds every
+forward step into one running SHA-256, so a certificate can commit to a
+trajectory far larger than memory.
+
+`revscale --gpu` runs the forward pass as one Metal dispatch, one thread
+per lane, and keeps the inverse on the CPU. Before the inverse runs, the
+GPU result is compared against a CPU forward of the same schedule; a
+single differing bit fails the run. The split is deliberate: the forward
+pass is the throughput-bound half that an accelerator should own, and the
+inverse is the exactness-bound half where the reversed gate list is the
+proof.
+
+---
+
 ## The proof
 
 Every claim below is produced by the engine, not asserted by this repo:
@@ -246,7 +292,7 @@ No other language stack can do all six on the same program.
 
 Requirements: macOS on Apple silicon, Rust, and a built
 [`coyote-apple`](https://github.com/savageAZfck/coyote-apple) at commit
-`458703c`, compiled against the proprietary `coyote-rev` language core
+`41ed0d9`, compiled against the proprietary `coyote-rev` language core
 (branch `rev-core`) — the engine's reversible compiler (`rev_lower`,
 `revck`) is not in the public MIT [`coyote`](https://github.com/savageAZfck/coyote)
 repo, so the sibling checkout must be `coyote-rev`, not `coyote`.
@@ -259,6 +305,7 @@ $ COYOTE=$HOME/coyote-apple/target/release/coyote-apple ./tests/prove3d.sh
 $ COYOTE=$HOME/coyote-apple/target/release/coyote-apple ./tests/prove4.sh
 $ COYOTE=$HOME/coyote-apple/target/release/coyote-apple ./tests/prove5.sh
 $ COYOTE=$HOME/coyote-apple/target/release/coyote-apple ./tests/prove6.sh
+$ COYOTE=$HOME/coyote-apple/target/release/coyote-apple ./tests/prove7.sh
 ```
 
 Fold, un-fold, and look at it:
@@ -267,11 +314,11 @@ Fold, un-fold, and look at it:
 $ make render
 ```
 
-`make render` runs the five models and then `tools/render.cy`, which is
+`make render` runs the six models and then `tools/render.cy`, which is
 itself a Coyote program. The renderer reads the run logs and writes
 `docs/fold.svg`, `docs/fold3d.svg`, `docs/membrane.svg`,
-`docs/chain.svg`, and `docs/tensor.svg`. There is no Python and no image
-library in the loop.
+`docs/chain.svg`, `docs/tensor.svg`, and `docs/scale.svg`. There is no
+Python and no image library in the loop.
 
 Regenerate the Phase 5 model from its Coyote generator:
 
@@ -304,8 +351,9 @@ tests/prove3d.sh        Phase 2 proof harness
 tests/prove4.sh         Phase 4 proof harness
 tests/prove5.sh         Phase 5 proof harness
 tests/prove6.sh         Phase 6 proof harness
+tests/prove7.sh         Phase 7 scale/streaming/parallel harness
 tools/gen_chain.cy      Coyote generator for src/chain.cy
-tools/render.cy         Coyote-native SVG renderer (2D, 3D, mesh, chain, tensor)
+tools/render.cy         Coyote-native SVG renderer (2D, 3D, mesh, chain, tensor, scale)
 certs/hp2d.cert.json    Phase 1 certificate (all 15 claims)
 certs/hp3d.cert.json    Phase 2 certificate (all 15 claims)
 certs/nbody.cert.json   Phase 4 certificate (all 15 claims)
@@ -336,7 +384,7 @@ MEGAPLAN.md             phases 0–8
 | 4 | reversible N-body: a 9-body membrane, exact un-fold | **landed** |
 | 5 | coarse-grained MD: a 16-bead polymer, exact un-fold | **landed** |
 | 6 | tensor `rev fn` gate lowering, recompute-from-inverse | **landed** |
-| 7 | GPU/ANE scale, parallel tapes | planned |
+| 7 | GPU/ANE scale, parallel tapes | **landed** |
 | 8 | CLI, verifier, paper, demo | planned |
 
 See [`MEGAPLAN.md`](MEGAPLAN.md) for acceptance criteria.

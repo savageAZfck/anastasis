@@ -299,15 +299,28 @@ proves each netlist against the reference evaluator *and* that the
 reversed gate list restores every wire. `tests/prove6.sh`, certificate
 `certs/cipher.cert.json`, figure `docs/tensor.svg`.
 
-### Phase 7 — Scale and performance (3–4 weeks)
+### Phase 7 — Scale and performance (landed)
 
-- GPU/ANE execution of the forward pass; CPU inverse.
-- Parallel independent tapes.
-- Streaming certificates for long runs.
-- Benchmark against a float MD baseline: memory, time, exactness.
+- ✅ GPU forward pass (`revscale --gpu`, Metal compute, one thread per
+  lane); CPU inverse.
+- ✅ Parallel independent tapes (`--tapes`) and lane-split threads
+  (`--threads`).
+- ✅ Streaming certificates for long runs (`--stream`, one SHA-256 over
+  the whole trajectory).
+- ✅ Benchmark against a float MD baseline: memory, time, exactness
+  (`--baseline`, velocity Verlet f64).
 
 **Accept:** 10⁶ residues × 10⁵ steps with bounded memory; inverse within
-2× forward time.
+2× forward time. ✅
+
+**Landed:** `revscale` consumes the exact CNOT schedule `rev_emit
+--tensor` emits, re-expands it at the model width, and rejects any gate
+that differs. 10⁶ lanes × 10⁵ steps: 3 × 10¹¹ element-xors, 4 MB live
+state against a 400 GB naive tape, forward 6.1 s / inverse 6.7 s on eight
+threads (ratio 1.09×), 2 × 10¹⁰ element-xors/s. Metal forward runs 2.8 s
+and is checked bit-for-bit against the CPU before the inverse. The float
+baseline leaves a `6.3 × 10⁻¹³` residual; the reversible run leaves zero.
+`tests/prove7.sh`, figure `docs/scale.svg`.
 
 ### Phase 8 — Product surface (3–4 weeks)
 

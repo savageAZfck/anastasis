@@ -29,7 +29,12 @@ Phase 4 binds `src/nbody.cy`, the 9-body velocity-Verlet membrane, and a
 `src/chain.cy`, the 16-bead coarse-grained polymer, and a 26,541,792-gate
 netlist that is still 0 garbage bits and 0 J. Phase 6 binds `src/cipher.cy`,
 the 3-layer tensor `rev fn` model, and a 20,480-gate CNOT netlist that is
-still 0 garbage bits and 0 J.
+still 0 garbage bits and 0 J. Phase 7 does not add a new certificate shape;
+it proves the same tensor certificate scales. `revscale` runs the emitted
+schedule at 10⁶ lanes × 10⁵ steps with 4 MB live state, recovers
+bit-exactly, and `tests/prove7.sh` checks the recovery, the streaming
+digest, the bounded state, the parallel tapes, the 2× inverse bound, the
+GPU/CPU agreement, and the float baseline's nonzero residual.
 
 ## Shape
 

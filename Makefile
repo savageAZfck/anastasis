@@ -7,12 +7,19 @@ MODEL4  ?= src/nbody.cy
 MODEL5  ?= src/chain.cy
 MODEL6  ?= src/cipher.cy
 
-.PHONY: all prove prove3d prove4 prove5 prove6 run run3d run4 run5 run6 \
+# Phase 7 headline scale: 10^6 lanes × 10^4 steps, eight lanes-split threads.
+# (The acceptance run — 10^6 × 10^5 — is `make scale-full`.)
+SCALE_LANES ?= 1000000
+SCALE_STEPS ?= 10000
+SCALE_THREADS ?= 8
+
+.PHONY: all prove prove3d prove4 prove5 prove6 prove7 \
+        run run3d run4 run5 run6 run7 scale scale-full \
         emit emit3d emit4 emit5 emit6 therm therm3d therm4 therm5 therm6 \
         cert cert3d cert4 cert5 cert6 verify verify3d verify4 verify5 verify6 \
         gen render clean
 
-all: prove prove3d prove4 prove5 prove6
+all: prove prove3d prove4 prove5 prove6 prove7
 
 prove:
 	COYOTE=$(COYOTE) ./tests/prove.sh
@@ -29,6 +36,9 @@ prove5:
 prove6:
 	COYOTE=$(COYOTE) ./tests/prove6.sh
 
+prove7:
+	COYOTE=$(COYOTE) ./tests/prove7.sh
+
 run:
 	$(COYOTE) run $(MODEL) --cpu > run.txt
 
@@ -44,6 +54,19 @@ run5:
 # The tensor rung prints the measured CNOT schedule; the renderer reads it.
 run6:
 	$(COYOTE) rev_emit $(MODEL6) --tensor -o netlists/cipher.net.json > run6.txt
+
+# The scale rung prints live-state vs naive-tape bytes; the renderer reads it.
+run7:
+	$(COYOTE) revscale $(MODEL6) --lanes $(SCALE_LANES) --steps $(SCALE_STEPS) \
+		--threads $(SCALE_THREADS) > run7.txt
+
+# Phase 7 acceptance: 10^6 lanes × 10^5 steps, inverse within 2× forward.
+scale:
+	$(COYOTE) revscale $(MODEL6) --lanes $(SCALE_LANES) --steps $(SCALE_STEPS) \
+		--threads $(SCALE_THREADS) --stream --baseline
+
+scale-full:
+	$(COYOTE) revscale $(MODEL6) --lanes 1000000 --steps 100000 --threads 8 --baseline
 
 emit:
 	$(COYOTE) rev_emit $(MODEL) -o netlists/hp2d.net.json
@@ -116,7 +139,9 @@ render:
 	$(COYOTE) run $(MODEL4) --cpu > run4.txt
 	$(COYOTE) run $(MODEL5) --cpu > run5.txt
 	$(COYOTE) rev_emit $(MODEL6) --tensor -o netlists/cipher.net.json > run6.txt
+	$(COYOTE) revscale $(MODEL6) --lanes $(SCALE_LANES) --steps $(SCALE_STEPS) \
+		--threads $(SCALE_THREADS) > run7.txt
 	$(COYOTE) run tools/render.cy --cpu
 
 clean:
-	rm -rf coyote_out run.txt run3d.txt run4.txt run5.txt run6.txt
+	rm -rf coyote_out run.txt run3d.txt run4.txt run5.txt run6.txt run7.txt

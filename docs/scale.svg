@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="260" viewBox="0 0 760 260">
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text x="40" y="40" font-family="ui-monospace,Menlo,monospace" font-size="15" fill="#111827">Phase 7 — bounded memory at scale (log10 bytes)</text>
+<text x="40" y="106" font-family="ui-monospace,Menlo,monospace" font-size="13" fill="#374151">live state (streaming)</text>
+<rect x="250" y="86" width="234" height="28" rx="4" fill="#4f9d69"/>
+<text x="494" y="105" font-family="ui-monospace,Menlo,monospace" font-size="12" fill="#6b7280">4000000 B</text>
+<text x="40" y="166" font-family="ui-monospace,Menlo,monospace" font-size="13" fill="#374151">naive tape (store every step)</text>
+<rect x="250" y="146" width="390" height="28" rx="4" fill="#9a3b3b"/>
+<text x="650" y="165" font-family="ui-monospace,Menlo,monospace" font-size="12" fill="#6b7280">40000000000 B</text>
+<text x="40" y="226" font-family="ui-monospace,Menlo,monospace" font-size="12" fill="#6b7280">inverse = reversed schedule · 10^6 lanes × 10^4 steps · recovered bit-exact</text>
+<text x="40" y="244" font-family="ui-monospace,Menlo,monospace" font-size="12" fill="#6b7280">live state is independent of step count · no stored activations</text>
+</svg>

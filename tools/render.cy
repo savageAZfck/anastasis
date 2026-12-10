@@ -529,6 +529,90 @@ host fn nth_gates(text: str, k: i64) -> i64 {
     return 0;
 }
 
+/// The integer value of the token immediately after `key` on the first
+/// line of `text` that names it. Used to read `state N B` / `tape N B`
+/// out of the human `revscale` report.
+host fn num_after(text: str, key: str) -> i64 {
+    let lines = split(text, "\n");
+    var i = 0;
+    while i < len(lines) {
+        let p = split(lines[i], " ");
+        var j = 0;
+        while j + 1 < len(p) {
+            if p[j] == key {
+                return i64(parse_num(p[j + 1]));
+            }
+            j += 1;
+        }
+        i += 1;
+    }
+    return 0;
+}
+
+host fn log10i(v: i64) -> i64 {
+    var x = v;
+    var n = 0;
+    if x < 1 { x = 1; }
+    while x >= 10 {
+        x = x / 10;
+        n += 1;
+    }
+    return n;
+}
+
+// Phase 7 — bounded memory at scale. Two log-scaled bars: the live
+// state a streaming reversible run holds, and the tape a store-every-
+// step baseline would need for the same lanes × steps.
+host fn render_scale(live: i64, naive: i64, path: str) -> i64 {
+    let width = 760;
+    let height = 260;
+    let pad = 40;
+    let left = 250;
+    let span = width - left - 120;
+    let ls = log10i(live);
+    let ln = log10i(naive);
+    var top = ls;
+    if ln > top { top = ln; }
+    if top < 1 { top = 1; }
+    var svg = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"" + str(width)
+        + "\" height=\"" + str(height) + "\" viewBox=\"0 0 " + str(width) + " "
+        + str(height) + "\">";
+    svg = svg + "\n<rect width=\"100%\" height=\"100%\" fill=\"#ffffff\"/>";
+    svg = svg + "\n<text x=\"" + str(pad) + "\" y=\"" + str(pad)
+        + "\" font-family=\"ui-monospace,Menlo,monospace\" font-size=\"15\" fill=\"#111827\">"
+        + "Phase 7 — bounded memory at scale (log10 bytes)</text>";
+
+    let ws = i64(f64(span) * f64(ls) / f64(top));
+    let wn = i64(f64(span) * f64(ln) / f64(top));
+    svg = svg + "\n<text x=\"" + str(pad) + "\" y=\"" + str(pad + 66)
+        + "\" font-family=\"ui-monospace,Menlo,monospace\" font-size=\"13\" fill=\"#374151\">"
+        + "live state (streaming)</text>";
+    svg = svg + "\n<rect x=\"" + str(left) + "\" y=\"" + str(pad + 46)
+        + "\" width=\"" + str(ws) + "\" height=\"28\" rx=\"4\" fill=\"#4f9d69\"/>";
+    svg = svg + "\n<text x=\"" + str(left + ws + 10) + "\" y=\"" + str(pad + 65)
+        + "\" font-family=\"ui-monospace,Menlo,monospace\" font-size=\"12\" fill=\"#6b7280\">"
+        + str(live) + " B</text>";
+    svg = svg + "\n<text x=\"" + str(pad) + "\" y=\"" + str(pad + 126)
+        + "\" font-family=\"ui-monospace,Menlo,monospace\" font-size=\"13\" fill=\"#374151\">"
+        + "naive tape (store every step)</text>";
+    svg = svg + "\n<rect x=\"" + str(left) + "\" y=\"" + str(pad + 106)
+        + "\" width=\"" + str(wn) + "\" height=\"28\" rx=\"4\" fill=\"#9a3b3b\"/>";
+    svg = svg + "\n<text x=\"" + str(left + wn + 10) + "\" y=\"" + str(pad + 125)
+        + "\" font-family=\"ui-monospace,Menlo,monospace\" font-size=\"12\" fill=\"#6b7280\">"
+        + str(naive) + " B</text>";
+
+    svg = svg + "\n<text x=\"" + str(pad) + "\" y=\"" + str(height - 34)
+        + "\" font-family=\"ui-monospace,Menlo,monospace\" font-size=\"12\" fill=\"#6b7280\">"
+        + "inverse = reversed schedule · 10^6 lanes × 10^4 steps · recovered bit-exact</text>";
+    svg = svg + "\n<text x=\"" + str(pad) + "\" y=\"" + str(height - 16)
+        + "\" font-family=\"ui-monospace,Menlo,monospace\" font-size=\"12\" fill=\"#6b7280\">"
+        + "live state is independent of step count · no stored activations</text>";
+    svg = svg + "\n</svg>\n";
+    write_file(path, svg);
+    print("wrote", path);
+    return 0;
+}
+
 host fn render_chain(init: Coords, fin: Coords, steps: i64, recovered: i64,
                      path: str) -> i64 {
     let ca = 0.8290375725550417;
@@ -705,5 +789,8 @@ host fn main() -> i64 {
     let run6 = read_file("run6.txt");
     render_tensor(nth_gates(run6, 0), nth_gates(run6, 1), nth_gates(run6, 2),
                   "docs/tensor.svg");
+
+    let run7 = read_file("run7.txt");
+    render_scale(num_after(run7, "state"), num_after(run7, "tape"), "docs/scale.svg");
     return 0;
 }
