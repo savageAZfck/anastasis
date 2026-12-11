@@ -2,7 +2,7 @@
 
 **Run a molecule backward, and prove every bit of energy.**
 
-Status: Phase 0–8 landed · 2026-12-09
+Status: Phase 0–9 landed · 2026-12-10
 Built with: `coyote-apple` only. No prior model, no prior app.
 License: source-available (same terms as `coyote-apple`).
 
@@ -342,6 +342,46 @@ tamper rejections, doctor, demo under 10 minutes).
 
 ---
 
+### Phase 9 — Real proteins (landed)
+
+- ✅ FASTA ingestion in pure Coyote (`tools/import_fasta.cy`): headers,
+  multi-line sequences, CRLF, case folding, and the full 20-letter IUPAC
+  alphabet. Anything else — a gap, a stop, a digit, an empty file — is
+  rejected fail-closed with a non-zero exit.
+- ✅ HP mapping (A V I L M F Y W → hydrophobic; the rest → polar) and a
+  printed length, residue composition, and HP bitmask.
+- ✅ Parameterized reversible 3D model emitter, built on the packed
+  3-bit-per-bond primitive from `src/hp3d.cy`, generalized to **21 bonds
+  per i64 word** so any length fits. Trp-cage (20 residues, 1 word) is
+  committed as `src/trp_cage.cy`; amyloid-β 1-42 (42 residues, 2 words)
+  exercises the multi-word path.
+- ✅ PDB export (`tools/export_pdb.cy`): decodes the walk to C-alpha
+  coordinates at 3.8 Å spacing, writes `HEADER`, `REMARK` records bound
+  to the certificate SHA-256, `ATOM` lines with real residue names,
+  sequential `CONECT`, and `END`. Writes `docs/trp_cage_folded.pdb` and
+  `docs/trp_cage_rewound.pdb`.
+- ✅ Host-stratum tape (`tools/tape_host.cy`) and a host-mode verifier
+  branch: the digest commits to the model's own trajectory between
+  explicit `anastasis_begin` / `anastasis_end` markers, so engine chatter
+  cannot enter the commitment. `tapes/trp_cage.tape` verifies offline.
+- ✅ CLI `import` and `export` subcommands; `certify --check` holds all
+  fifteen claims on `src/trp_cage.cy`; `revcheck` reports `max|Δ| 0.000000`;
+  `therm` reports 0 garbage bits and 0 J at 300 K.
+
+**Accept:** `anastasis import examples/trp_cage_1l2y.fasta --out
+src/trp_cage.cy` reproduces the committed model byte-for-byte, its fold
+recovers bit-exactly, and the exported rewound PDB is exactly the
+extended `(i·3.8, 0, 0)` chain. ✅
+
+**Landed:** `examples/trp_cage_1l2y.fasta`,
+`examples/amyloid_beta_42.fasta`, `tools/import_fasta.cy`,
+`tools/export_pdb.cy`, `tools/tape_host.cy`, `src/trp_cage.cy`,
+`certs/trp_cage.cert.json`, `certs/trp_cage.enc.json`,
+`tapes/trp_cage.tape`, `docs/trp_cage_{folded,rewound}.pdb`,
+`tests/prove9.sh` (82 checks).
+
+---
+
 ## 8. Metrics / definition of done
 
 1. **Exactness:** `inv^N ∘ f^N = id` at every phase, `max|Δ| = 0`.
@@ -351,8 +391,11 @@ tamper rejections, doctor, demo under 10 minutes).
 5. **Reproducibility:** same source + same seed ⇒ same root, byte-for-byte.
 6. **Physical fidelity:** forward trajectories match a reference within a
    declared tolerance (Phase 5+).
-7. **Scale:** the phase's stated residue/body/step target.
-8. **Precision:** every claim is a command and re-derives offline.
+7. **Real sequence:** a FASTA file is the only input needed to emit a
+   reversible model; the emitted model is byte-reproducible from it
+   (Phase 9).
+8. **Scale:** the phase's stated residue/body/step target.
+9. **Precision:** every claim is a command and re-derives offline.
 
 ---
 
@@ -370,24 +413,40 @@ anastasis/
     nbody.cy                Phase 4 model
     chain.cy                Phase 5 model (generated)
     cipher.cy               Phase 6 model (tensor rev fn)
+    trp_cage.cy             Phase 9 model (generated from FASTA)
+  examples/
+    trp_cage_1l2y.fasta     real 20-residue Trp-cage (1L2Y)
+    amyloid_beta_42.fasta   real 42-residue amyloid-β 1-42 (1IYT)
   tests/
     prove.sh                fail-closed proof harness
     prove3d.sh              Phase 2 wrapper
     prove4.sh               Phase 4 wrapper
     prove5.sh               Phase 5 wrapper
     prove6.sh               Phase 6 wrapper
+    prove8.sh               Phase 8 product surface
+    prove9.sh               Phase 9 protein ingestion, PDB, host tape
   tools/
     gen_chain.cy            Coyote generator for src/chain.cy
     render.cy               Coyote-native SVG renderer
+    import_fasta.cy         Phase 9 FASTA → reversible model
+    export_pdb.cy           Phase 9 walk → PDB
+    tape_host.cy            Phase 9 host-stratum tape writer
   docs/
     THERMODYNAMICS.md
     CERTIFICATE.md
+    trp_cage_folded.pdb     Phase 9 folded C-alpha structure
+    trp_cage_rewound.pdb    Phase 9 bit-exact rewound chain
   certs/
     hp2d.cert.json          committed Phase 1 certificate
     hp3d.cert.json          committed Phase 2 certificate
     nbody.cert.json         committed Phase 4 certificate
     chain.cert.json         committed Phase 5 certificate
     cipher.cert.json        committed Phase 6 certificate
+    trp_cage.cert.json      committed Phase 9 certificate
+    trp_cage.enc.json       committed Phase 9 encrypted claim
+  tapes/
+    cipher.tape             Phase 7 tensor tape
+    trp_cage.tape           Phase 9 host tape
   netlists/
     hp2d.net.json           committed Phase 1 netlist
     hp3d.net.json           committed Phase 2 netlist
@@ -430,8 +489,9 @@ true today.
 
 Scope is the phase boundary: Phase 1 is the smallest system that exercises
 every rung; Phase 2 is 3D; Phase 3 is encrypted; Phase 4 is N-body;
-Phase 5 is continuous coarse-grained MD; Phase 6 is the tensor rung. The
-primitive does not change — the system gets bigger.
+Phase 5 is continuous coarse-grained MD; Phase 6 is the tensor rung;
+Phase 9 ingests a real FASTA sequence and exports a PDB. The primitive
+does not change — the system gets bigger.
 
 ---
 
@@ -456,3 +516,5 @@ primitive does not change — the system gets bigger.
 7. ✅ Phase 6: tensor `rev fn` gate lowering, 20,480 CNOTs, exact chain.
 8. ✅ Phase 7: 10⁶ lanes × 10⁵ steps, 4 MB live state, GPU forward, streaming digest.
 9. ✅ Phase 8: CLI, tape, offline verifier, paper, demo in 5 min 15 s.
+10. ✅ Phase 9: FASTA ingestion, PDB export, host tape, real Trp-cage
+    fold/unfold, 82 fail-closed checks.

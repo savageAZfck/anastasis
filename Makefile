@@ -6,6 +6,8 @@ MODEL3D ?= src/hp3d.cy
 MODEL4  ?= src/nbody.cy
 MODEL5  ?= src/chain.cy
 MODEL6  ?= src/cipher.cy
+MODEL9  ?= src/trp_cage.cy
+TRP_FASTA ?= examples/trp_cage_1l2y.fasta
 
 # Phase 7 headline scale: 10^6 lanes × 10^4 steps, eight lanes-split threads.
 # (The acceptance run — 10^6 × 10^5 — is `make scale-full`.)
@@ -13,14 +15,16 @@ SCALE_LANES ?= 1000000
 SCALE_STEPS ?= 10000
 SCALE_THREADS ?= 8
 
-.PHONY: all prove prove3d prove4 prove5 prove6 prove7 prove8 \
+.PHONY: all prove prove3d prove4 prove5 prove6 prove7 prove8 prove9 \
         run run3d run4 run5 run6 run7 scale scale-full \
         tape verify-tape demo doctor \
         emit emit3d emit4 emit5 emit6 therm therm3d therm4 therm5 therm6 \
         cert cert3d cert4 cert5 cert6 verify verify3d verify4 verify5 verify6 \
-        gen render clean
+        gen render import export seal-host verify-protein \
+        gen9 run9 emit9 therm9 cert9 verify9 \
+        clean
 
-all: prove prove3d prove4 prove5 prove6 prove7 prove8
+all: prove prove3d prove4 prove5 prove6 prove7 prove8 prove9
 
 prove:
 	COYOTE=$(COYOTE) ./tests/prove.sh
@@ -42,6 +46,23 @@ prove7:
 
 prove8:
 	COYOTE=$(COYOTE) ./tests/prove8.sh
+
+# Phase 9 — real protein ingestion, PDB export, host tape.
+prove9:
+	COYOTE=$(COYOTE) ./tests/prove9.sh
+
+import:
+	./bin/anastasis import $(TRP_FASTA) --out $(MODEL9) \
+		--steps $(or $(STEPS9),100000) --seed 123456789
+
+export:
+	./bin/anastasis export --pdb docs/trp_cage_folded.pdb
+
+seal-host:
+	./bin/anastasis seal-host
+
+verify-protein:
+	./bin/anastasis verify tapes/trp_cage.tape
 
 run:
 	$(COYOTE) run $(MODEL) --cpu > run.txt
@@ -131,6 +152,22 @@ verify5:
 
 verify6:
 	$(COYOTE) certify --check certs/cipher.cert.json
+
+# Phase 9 — the protein model (Trp-cage, emitted from the FASTA).
+run9:
+	$(COYOTE) run $(MODEL9) --cpu > run9.txt
+
+emit9:
+	$(COYOTE) rev_emit $(MODEL9) -o /tmp/trp_cage.net.json
+
+therm9:
+	$(COYOTE) therm $(MODEL9)
+
+cert9:
+	$(COYOTE) certify $(MODEL9) -o certs/trp_cage.cert.json
+
+verify9:
+	$(COYOTE) certify --check certs/trp_cage.cert.json
 
 # Regenerate the model source with the Coyote generator.
 gen:

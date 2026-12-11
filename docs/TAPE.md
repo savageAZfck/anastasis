@@ -78,6 +78,37 @@ the verifier. A stored verdict is never read.
 The verifier is offline: it opens no socket and downloads nothing. It
 needs only the engine binary, the program, the certificate, and the tape.
 
+## Host mode (Phase 9)
+
+Tensor models (`rev fn`) replay through `revscale --stream`. A host model
+(`main`) replays by re-running the program and committing only to the
+model's own trajectory, between explicit markers:
+
+```json
+{
+  "run": {
+    "mode": "host",
+    "function": "main",
+    "residues": 20,
+    "steps": 100000,
+    "recovered": true
+  },
+  "digest": {
+    "algorithm": "sha256",
+    "scope": "model stdout: forward fold and bit-exact rewind",
+    "value": "25e5250e8ad77bca5a996aa90a50d831be79856be0bf3eb2bdebf5ac22dfe6f4"
+  }
+}
+```
+
+The writer is `tools/tape_host.cy`; the committed tape is
+`tapes/trp_cage.tape`. The model prints `anastasis_begin` before its
+trajectory and `anastasis_end` after it. The verifier re-runs `main` and
+recomputes `sha256` over exactly those lines, so engine chatter, progress
+messages, or witness lines cannot enter the digest. `verify` still checks
+the program hash, the certificate hash, and every certificate claim
+before it replays anything.
+
 ## Why the digest is the right commitment
 
 The forward trajectory of a `steps`-long run is `steps × lanes` words. At

@@ -1,0 +1,46 @@
+HEADER    ANASTASIS PROTEIN FOLD
+REMARK   1 folded best conformation
+REMARK   2 RESIDUES 20
+REMARK   3 ENERGY -2 STEPS 100000
+REMARK   4 CERTIFICATE SHA256 542b7e20c6d6242ceb59781fdb9b9a24a68858d700e8000c12baad9f73086648
+REMARK   5 REVERSIBLE APPLY_INV^N O APPLY^N = ID
+ATOM      1  CA  ASN A   1       0.000   0.000   0.000  1.00  0.00           C
+ATOM      2  CA  LEU A   2       0.000   0.000   3.800  1.00  0.00           C
+ATOM      3  CA  TYR A   3      -3.800   0.000   3.800  1.00  0.00           C
+ATOM      4  CA  ILE A   4      -3.800   3.800   3.800  1.00  0.00           C
+ATOM      5  CA  GLN A   5      -3.800   3.800   7.600  1.00  0.00           C
+ATOM      6  CA  TRP A   6      -3.800   0.000   7.600  1.00  0.00           C
+ATOM      7  CA  LEU A   7       0.000   0.000   7.600  1.00  0.00           C
+ATOM      8  CA  LYS A   8       0.000  -3.800   7.600  1.00  0.00           C
+ATOM      9  CA  ASP A   9       0.000  -7.600   7.600  1.00  0.00           C
+ATOM     10  CA  GLY A  10       0.000 -11.400   7.600  1.00  0.00           C
+ATOM     11  CA  GLY A  11       0.000 -15.200   7.600  1.00  0.00           C
+ATOM     12  CA  PRO A  12       0.000 -15.200  11.400  1.00  0.00           C
+ATOM     13  CA  SER A  13      -3.800 -15.200  11.400  1.00  0.00           C
+ATOM     14  CA  SER A  14      -3.800 -15.200  15.200  1.00  0.00           C
+ATOM     15  CA  GLY A  15      -3.800 -11.400  15.200  1.00  0.00           C
+ATOM     16  CA  ARG A  16      -3.800 -11.400  19.000  1.00  0.00           C
+ATOM     17  CA  PRO A  17      -3.800 -15.200  19.000  1.00  0.00           C
+ATOM     18  CA  PRO A  18      -3.800 -15.200  22.800  1.00  0.00           C
+ATOM     19  CA  PRO A  19       0.000 -15.200  22.800  1.00  0.00           C
+ATOM     20  CA  SER A  20       0.000 -15.200  26.600  1.00  0.00           C
+CONECT    1    2
+CONECT    2    3
+CONECT    3    4
+CONECT    4    5
+CONECT    5    6
+CONECT    6    7
+CONECT    7    8
+CONECT    8    9
+CONECT    9   10
+CONECT   10   11
+CONECT   11   12
+CONECT   12   13
+CONECT   13   14
+CONECT   14   15
+CONECT   15   16
+CONECT   16   17
+CONECT   17   18
+CONECT   18   19
+CONECT   19   20
+END

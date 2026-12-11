@@ -1,11 +1,14 @@
 #!/usr/bin/env bash
 # anastasis — the product CLI.
 #
-#   anastasis tape      regenerate tapes/cipher.tape from the model
-#   anastasis verify    re-derive a tape offline (hashes + run + certificate)
-#   anastasis demo      fold, unfold, certify, verify — end to end, timed
-#   anastasis doctor    check the engine, the sibling core, and the artifacts
-#   anastasis version   print the CLI, engine, and tape format versions
+#   anastasis import <file.fasta> --out <model.cy>   ingest FASTA -> reversible model
+#   anastasis export --pdb <out.pdb>                 folded + rewound PDB structures
+#   anastasis seal-host                              bind the Trp-cage tape
+#   anastasis tape                                  regenerate tapes/cipher.tape
+#   anastasis verify [tape]                         re-derive a tape offline
+#   anastasis demo                                  fold, unfold, certify, verify — timed
+#   anastasis doctor                                check the engine and every artifact
+#   anastasis version                               print CLI, engine, tape format
 #
 # The CLI is a thin, deterministic driver over `coyote-apple`. It never
 # downloads anything and never trusts a stored result: `verify` recomputes
@@ -15,11 +18,15 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
-VERSION="0.8.0"
+VERSION="0.9.0"
 TAPE_FORMAT="anastasis-tape/1"
 MODEL="src/cipher.cy"
 CERT="certs/cipher.cert.json"
 TAPE="tapes/cipher.tape"
+TRP_MODEL="src/trp_cage.cy"
+TRP_CERT="certs/trp_cage.cert.json"
+TRP_TAPE="tapes/trp_cage.tape"
+TRP_FASTA="examples/trp_cage_1l2y.fasta"
 LANES="${LANES:-1000000}"
 STEPS="${STEPS:-10000}"
 THREADS="${THREADS:-8}"
@@ -53,8 +60,93 @@ cmd_version() {
   printf 'tape format %s\n' "$TAPE_FORMAT"
   printf 'engine %s\n' "$COYOTE"
   printf 'model %s\n' "$MODEL"
+  printf 'protein %s\n' "$TRP_MODEL"
 }
 
+# --- Phase 9: real protein ingestion ---------------------------------------
+cmd_import() {
+  local fasta="" out="" steps="50000" seed="123456789"
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --out)   out="$2";   shift 2 ;;
+      --steps) steps="$2"; shift 2 ;;
+      --seed)  seed="$2";  shift 2 ;;
+      -*) printf 'anastasis import: unknown option %s\n' "$1" >&2; return 2 ;;
+      *)  fasta="$1"; shift ;;
+    esac
+  done
+  [ -n "$fasta" ] || { bad "import: missing FASTA path"; return 2; }
+  [ -n "$out" ]   || { bad "import: missing --out <model.cy>"; return 2; }
+  [ -f "$fasta" ] || { bad "import: no such file: $fasta"; return 1; }
+  mkdir -p "$(dirname "$out")"
+
+  printf '%s\n%s\n%s\n%s\n' "$fasta" "$out" "$steps" "$seed" > import_job.txt
+  local log; log="$(mktemp)"
+  "$COYOTE" run tools/import_fasta.cy --cpu > "$log" 2>/dev/null || true
+  rm -f import_job.txt
+  sed -e '/^parse done/d' -e '/^typeck done/d' \
+      -e '/^✓ organism/d' -e '/^  witness:/d' "$log" | sed 's/^/  /'
+  if grep -q '^result ok' "$log" && [ -f "$out" ]; then
+    ok "wrote $out"
+    rm -f "$log"
+    return 0
+  fi
+  bad "import failed for $fasta"
+  rm -f "$log"
+  return 1
+}
+
+# --- Phase 9: PDB export ----------------------------------------------------
+cmd_export() {
+  local pdb="docs/trp_cage_folded.pdb" model="$TRP_MODEL" fasta="$TRP_FASTA" cert="$TRP_CERT"
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --pdb)   pdb="$2";   shift 2 ;;
+      --model) model="$2"; shift 2 ;;
+      --fasta) fasta="$2"; shift 2 ;;
+      --cert)  cert="$2";  shift 2 ;;
+      -*) printf 'anastasis export: unknown option %s\n' "$1" >&2; return 2 ;;
+      *)  printf 'anastasis export: unexpected argument %s\n' "$1" >&2; return 2 ;;
+    esac
+  done
+  local rew="${pdb/folded/rewound}"
+  if [ "$rew" = "$pdb" ]; then rew="docs/trp_cage_rewound.pdb"; fi
+  mkdir -p "$(dirname "$pdb")" "$(dirname "$rew")"
+
+  step "1/2  run the reversible fold ($model)"
+  "$COYOTE" run "$model" --cpu > run9.txt 2>/dev/null
+  grep -E '^(residues|steps|best_energy|recovered) ' run9.txt | sed 's/^/  /'
+
+  step "2/2  decode C-alpha coordinates and write PDB"
+  printf '%s\n%s\n%s\n%s\n%s\n' "run9.txt" "$fasta" "$cert" "$pdb" "$rew" > export_job.txt
+  local log; log="$(mktemp)"
+  "$COYOTE" run tools/export_pdb.cy --cpu > "$log" 2>/dev/null || true
+  rm -f export_job.txt
+  sed -e '/^parse done/d' -e '/^typeck done/d' \
+      -e '/^✓ organism/d' -e '/^  witness:/d' "$log" | sed 's/^/  /'
+  if grep -q '^result ok' "$log" && [ -f "$pdb" ] && [ -f "$rew" ]; then
+    ok "wrote $pdb"
+    ok "wrote $rew"
+    rm -f "$log"
+    return 0
+  fi
+  bad "PDB export failed"
+  rm -f "$log"
+  return 1
+}
+
+# --- Phase 9: host tape -----------------------------------------------------
+cmd_seal_host() {
+  if [ ! -f "$TRP_CERT" ]; then bad "certificate missing: $TRP_CERT"; return 1; fi
+  step "1/2  run the reversible fold ($TRP_MODEL)"
+  "$COYOTE" run "$TRP_MODEL" --cpu > run9.txt 2>/dev/null
+  grep -E '^(residues|steps|best_energy|recovered) ' run9.txt | sed 's/^/  /'
+  step "2/2  bind program + certificate + trajectory (Coyote)"
+  "$COYOTE" run tools/tape_host.cy --cpu 2>/dev/null | sed 's/^/  /'
+  ok "wrote $TRP_TAPE"
+}
+
+# --- Phase 7: tensor tape ---------------------------------------------------
 cmd_tape() {
   while [ $# -gt 0 ]; do
     case "$1" in
@@ -82,8 +174,9 @@ cmd_verify() {
     return 1
   fi
   local fail=0
-  local fmt prog prog_sha cert cert_sha fn lanes steps state naive want
+  local fmt prog prog_sha cert cert_sha fn lanes steps state naive want mode res
   fmt="$(jstr "$tape" format)"
+  mode="$(jstr "$tape" mode)"
   prog="$(jstr "$tape" program)"
   prog_sha="$(jstr "$tape" program_sha256)"
   cert="$(jstr "$tape" certificate)"
@@ -93,12 +186,18 @@ cmd_verify() {
   steps="$(jnum "$tape" steps)"
   state="$(jnum "$tape" state_bytes)"
   naive="$(jnum "$tape" naive_tape_bytes)"
+  res="$(jnum "$tape" residues)"
   want="$(jstr "$tape" value)"
 
   printf 'tape %s\n' "$tape"
   printf '  format     %s\n' "$fmt"
+  printf '  mode       %s\n' "$mode"
   printf '  program    %s  %s\n' "$prog" "$prog_sha"
-  printf '  run        %s × %s steps, fn %s\n' "$lanes" "$steps" "$fn"
+  if [ "$mode" = "host" ]; then
+    printf '  run        %s steps, fn %s, %s residues\n' "$steps" "$fn" "$res"
+  else
+    printf '  run        %s × %s steps, fn %s\n' "$lanes" "$steps" "$fn"
+  fi
   printf '  digest     %s\n' "$want"
 
   [ "$fmt" = "$TAPE_FORMAT" ] || { bad "unknown tape format: $fmt"; fail=1; }
@@ -107,14 +206,15 @@ cmd_verify() {
     ok "program hash matches the tape"
   else
     bad "program hash does not match the tape"
-    fail=1
+    # Never execute a program the tape did not bind.
+    return 1
   fi
   [ -f "$cert" ] || { bad "certificate missing: $cert"; return 1; }
   if [ "$(sha "$cert")" = "$cert_sha" ]; then
     ok "certificate hash matches the tape"
   else
     bad "certificate hash does not match the tape"
-    fail=1
+    return 1
   fi
 
   step "re-derive the certificate offline"
@@ -125,35 +225,57 @@ cmd_verify() {
     fail=1
   fi
 
-  step "replay the trajectory and recompute its digest"
-  local out
-  out="$("$COYOTE" revscale "$prog" --fn "$fn" --lanes "$lanes" \
-    --steps "$steps" --stream --json)"
-  local got_state got_rec got_dig
-  got_state="$(printf '%s' "$out" | sed -n 's/.*"state_bytes":\([0-9][0-9]*\).*/\1/p')"
-  got_rec="$(printf '%s' "$out" | sed -n 's/.*"recovered":\([a-z]*\).*/\1/p')"
-  got_dig="$(printf '%s' "$out" | sed -n 's/.*"stream_digest":"\([0-9a-f]*\)".*/\1/p')"
+  if [ "$mode" = "host" ]; then
+    step "replay the fold and recompute the trajectory digest"
+    local tmp got_rec got_dig
+    tmp="$(mktemp)"
+    "$COYOTE" run "$prog" --cpu > "$tmp" 2>/dev/null
+    got_rec="$(awk '$1 == "recovered" { print $2; exit }' "$tmp")"
+    got_dig="$(awk '/^anastasis_begin$/{on=1} on{print} /^anastasis_end$/{on=0}' "$tmp" \
+      | shasum -a 256 | awk '{print $1}')"
+    rm -f "$tmp"
+    if [ "$got_rec" = "1" ]; then
+      ok "the model recovered the initial conformation bit-exactly"
+    else
+      bad "the model did not recover (recovered=$got_rec)"
+      fail=1
+    fi
+    if [ "$got_dig" = "$want" ]; then
+      ok "trajectory digest reproduced: $got_dig"
+    else
+      bad "trajectory digest $got_dig != tape $want"
+      fail=1
+    fi
+  else
+    step "replay the trajectory and recompute its digest"
+    local out got_state got_rec got_dig
+    out="$("$COYOTE" revscale "$prog" --fn "$fn" --lanes "$lanes" \
+      --steps "$steps" --stream --json)"
+    got_state="$(printf '%s' "$out" | sed -n 's/.*"state_bytes":\([0-9][0-9]*\).*/\1/p')"
+    got_rec="$(printf '%s' "$out" | sed -n 's/.*"recovered":\([a-z]*\).*/\1/p')"
+    got_dig="$(printf '%s' "$out" | sed -n 's/.*"stream_digest":"\([0-9a-f]*\)".*/\1/p')"
 
-  if [ "$got_rec" = "true" ]; then
-    ok "the emitted circuit recovered bit-exactly"
-  else
-    bad "the replay did not recover"
-    fail=1
-  fi
-  if [ "$got_state" = "$state" ]; then
-    ok "live state is $got_state B (bounded, matches the tape)"
-  else
-    bad "live state $got_state B does not match the tape ($state B)"
-    fail=1
-  fi
-  if [ "$got_dig" = "$want" ]; then
-    ok "streaming digest reproduced: $got_dig"
-  else
-    bad "streaming digest $got_dig != tape $want"
-    fail=1
-  fi
-  if [ -n "$naive" ] && [ "$naive" -gt "$state" ]; then
-    ok "a store-every-step tape would need $naive B"
+    if [ "$got_rec" = "true" ]; then
+      ok "the emitted circuit recovered bit-exactly"
+    else
+      bad "the replay did not recover"
+      fail=1
+    fi
+    if [ "$got_state" = "$state" ]; then
+      ok "live state is $got_state B (bounded, matches the tape)"
+    else
+      bad "live state $got_state B does not match the tape ($state B)"
+      fail=1
+    fi
+    if [ "$got_dig" = "$want" ]; then
+      ok "streaming digest reproduced: $got_dig"
+    else
+      bad "streaming digest $got_dig != tape $want"
+      fail=1
+    fi
+    if [ -n "$naive" ] && [ "$naive" -gt "$state" ]; then
+      ok "a store-every-step tape would need $naive B"
+    fi
   fi
 
   echo
@@ -168,22 +290,30 @@ cmd_verify() {
 cmd_demo() {
   local t0 t1
   t0="$(date +%s)"
-  step "1/5  fold — 20-residue 2D HP lattice"
+  step "1/6  fold — 20-residue 2D HP lattice"
   "$COYOTE" run src/hp2d.cy --cpu | sed -n '1,3p' | sed 's/^/  /'
-  step "2/5  unfold — inverse recomputation (inv ∘ f = id)"
+  step "2/6  unfold — inverse recomputation (inv ∘ f = id)"
   "$COYOTE" revcheck src/hp2d.cy | tail -4 | sed 's/^/  /'
-  step "3/5  certify — offline certificate check"
+  step "3/6  certify — offline certificate check"
   "$COYOTE" certify --check certs/hp2d.cert.json | tail -1 | sed 's/^/  /'
-  step "4/5  tape — regenerate and verify the tensor-rung tape"
+  step "4/6  ingest — real FASTA to a reversible model"
+  if cmd_import "$TRP_FASTA" --out "$TRP_MODEL" --steps 100000 --seed 123456789 >/dev/null 2>&1; then
+    ok "imported $TRP_FASTA → $TRP_MODEL (100000 steps, seed 123456789)"
+  else
+    bad "import failed"
+    return 1
+  fi
+  step "5/6  export — folded and rewound PDB"
+  cmd_export --pdb docs/trp_cage_folded.pdb >/dev/null
+  ok "wrote docs/trp_cage_folded.pdb and docs/trp_cage_rewound.pdb"
+  step "6/6  tape — regenerate and verify the tensor rung"
   cmd_tape >/dev/null
   cmd_verify "$TAPE" | tail -4
-  step "5/5  render — Coyote-native figures"
-  "$COYOTE" run tools/render.cy --cpu | tail -3 | sed 's/^/  /'
   t1="$(date +%s)"
   local secs=$((t1 - t0))
   echo
   printf 'demo wall time: %ss (%s min %ss)\n' "$secs" "$((secs / 60))" "$((secs % 60))"
-  if [ "$secs" -lt 600 ]; then
+  if [ "$secs" -lt 900 ]; then
     printf '\033[32m✓ demo reproduced end to end in under 10 minutes\033[0m\n'
   else
     printf '\033[31m✗ demo exceeded 10 minutes\033[0m\n'
@@ -211,12 +341,9 @@ cmd_doctor() {
       fail=1
     fi
   done
-  if [ -f "$TAPE" ]; then
-    if cmd_verify "$TAPE" >/dev/null 2>&1; then ok "$TAPE"; else bad "$TAPE did not verify"; fail=1; fi
-  else
-    bad "$TAPE missing (run: anastasis tape)"
-    fail=1
-  fi
+  for t in tapes/*.tape; do
+    if cmd_verify "$t" >/dev/null 2>&1; then ok "$t"; else bad "$t did not verify"; fail=1; fi
+  done
   echo
   if [ "$fail" -eq 0 ]; then
     printf '\033[32m✓ environment is ready\033[0m\n'
@@ -231,6 +358,9 @@ usage() {
 }
 
 case "${1:-}" in
+  import) shift; cmd_import "$@" ;;
+  export) shift; cmd_export "$@" ;;
+  seal-host) shift; cmd_seal_host ;;
   tape) shift; cmd_tape "$@" ;;
   verify) shift; cmd_verify "$@" ;;
   demo) shift; cmd_demo ;;

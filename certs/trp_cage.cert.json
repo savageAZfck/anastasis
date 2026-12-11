@@ -1,0 +1,199 @@
+{
+  "built": 1796950720,
+  "claims": {
+    "cert_sha256": "196776c9dabbcd8f202ed1b85bf8af9ad3f28a9e466cd388b663430ed3f9d3b3",
+    "commitments": {
+      "cpu_reference": "cycert-v1",
+      "silicon": "cycert-v1",
+      "silicon_replay": "cycert-v1"
+    },
+    "compiles": {
+      "held": true
+    },
+    "differential_privacy": {
+      "held": true,
+      "note": "no @dp declared",
+      "releases": []
+    },
+    "encrypted_reversible": {
+      "held": true,
+      "note": "no @enc declared"
+    },
+    "gate_reversible": {
+      "erasure": {
+        "garbage_bits": 0,
+        "landauer_floor_joules": 0.0,
+        "note": "uncompute is free; floor applies only to residual ancilla garbage at forward exit",
+        "temperature_k": 300.0
+      },
+      "functions": [
+        {
+          "error": null,
+          "garbage_bits": 0,
+          "gates": 4536,
+          "landauer_floor_joules": 0.0,
+          "name": "apply",
+          "netlist_sha256": "6f84fa0ddc6f23a817ae46217077c2a869b6f174461e99eec87b6387074c787d",
+          "supported": true,
+          "verified": true
+        }
+      ],
+      "gates": 4536,
+      "held": true,
+      "supported": 1,
+      "unsupported": 0
+    },
+    "legacy_port": {
+      "held": true,
+      "note": "no @port declared"
+    },
+    "lineage_carrying": {
+      "held": true,
+      "note": "no @lineage declared"
+    },
+    "model_artifact": {
+      "held": true,
+      "note": "no @model declared"
+    },
+    "noninterference": {
+      "functions": [
+        {
+          "declassified": false,
+          "held": true,
+          "name": "apply",
+          "reads_secret": false,
+          "return": "public",
+          "sink": false,
+          "violations": 0
+        },
+        {
+          "declassified": false,
+          "held": true,
+          "name": "energy",
+          "reads_secret": false,
+          "return": "public",
+          "sink": false,
+          "violations": 0
+        },
+        {
+          "declassified": false,
+          "held": true,
+          "name": "getdir",
+          "reads_secret": false,
+          "return": "public",
+          "sink": false,
+          "violations": 0
+        },
+        {
+          "declassified": false,
+          "held": true,
+          "name": "iabs",
+          "reads_secret": false,
+          "return": "public",
+          "sink": false,
+          "violations": 0
+        },
+        {
+          "declassified": false,
+          "held": true,
+          "name": "main",
+          "reads_secret": false,
+          "return": "public",
+          "sink": true,
+          "violations": 0
+        }
+      ],
+      "held": true,
+      "lattice": "public ⊑ secret",
+      "note": "no secret reaches an observable channel without an audited declassification",
+      "releases": [],
+      "secrets": {
+        "args": {},
+        "params": [],
+        "state": []
+      },
+      "sinks": {
+        "builtins": [
+          "print",
+          "witness",
+          "write_file",
+          "ckpt",
+          "migrate",
+          "die",
+          "cortex_ask"
+        ],
+        "functions": {
+          "declared": [],
+          "default": [
+            "main"
+          ]
+        }
+      },
+      "tensor_functions": [],
+      "violations": []
+    },
+    "parity": {
+      "cpu_return": "1",
+      "cpu_witness": 0,
+      "held": true,
+      "silicon_return": "1",
+      "silicon_witness": 0
+    },
+    "replay_determinism": {
+      "held": true
+    },
+    "reversible": {
+      "held": true,
+      "pairs": {
+        "apply ↔ apply_inv": {
+          "held": true,
+          "max_diff": 0.0
+        }
+      },
+      "tol": 0.0
+    },
+    "reversible_training": {
+      "chains": [
+        {
+          "ctx_per_step": 1,
+          "forward": "apply",
+          "held": true,
+          "inverse": "apply_inv",
+          "max_diff": 0.0,
+          "steps": 8,
+          "stratum": "host",
+          "tape_values": 8
+        }
+      ],
+      "held": true,
+      "note": "inv^N ∘ f^N = id — the training run is a bijection",
+      "steps": 8
+    },
+    "session_types": {
+      "held": true,
+      "note": "no @session declared"
+    },
+    "thermodynamic_budget": {
+      "gate_measured": true,
+      "held": true,
+      "measured": {
+        "garbage_bits": 0,
+        "gates": 4536,
+        "landauer_floor_joules": 0.0
+      },
+      "note": "no @budget declared"
+    },
+    "translation_validation": {
+      "held": true,
+      "note": "no @xlate declared"
+    }
+  },
+  "program": "src/trp_cage.cy",
+  "program_sha256": "48d389e6abcaa77b9557d7331d081ad2ed5371ff2a0074659c300138ffe00d4a",
+  "spec": "cycert/0.1",
+  "toolchain": {
+    "crate": "coyote-apple",
+    "version": "0.1.0"
+  },
+  "verdict": "CERTIFIED"
+}

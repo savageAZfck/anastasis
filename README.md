@@ -14,7 +14,7 @@ lowers it to gates, and the runtime proves `inv^N ∘ f^N = id` over the
 whole trajectory.
 
 ```
-ANASTASIS v0.8.0          all eight phases landed
+ANASTASIS v0.9.0          all nine phases landed
 engine coyote-apple@41ed0d9
 tape anastasis-tape/1
 ```
@@ -76,6 +76,49 @@ One engine, one certificate shape, one offline verifier, six programs.
 Every row is certified by the same engine, in the same certificate shape,
 and re-derived offline by `certify --check`. Landauer floor: 0 J at 300 K
 on every row.
+
+---
+
+## Real proteins (Phase 9)
+
+A real FASTA file is the only input. `anastasis import` validates every
+residue against the 20-letter IUPAC alphabet, maps the sequence to the HP
+alphabet, prints the length, composition, and bitmask, and emits a
+reversible 3D model built on the same packed-3-bit primitive as
+`src/hp3d.cy` — generalized to 21 bonds per `i64` word so any length fits.
+
+```console
+$ ./bin/anastasis import examples/trp_cage_1l2y.fasta --out src/trp_cage.cy
+  length 20
+  hydrophobic 5
+  polar 15
+  hp_bitmask 01110110000000000000
+  ✓ wrote src/trp_cage.cy
+```
+
+The committed `src/trp_cage.cy` is byte-for-byte reproducible from that
+command. Its fold recovers the initial conformation bit-exactly
+(`recovered 1`), `revcheck` reports `max|Δ| 0.000000`, and `therm`
+accounts for zero garbage bits at 0 J.
+
+`anastasis export --pdb` decodes the walk into C-alpha coordinates at
+3.8 Å peptide-bond spacing and writes both conformations:
+
+```console
+$ ./bin/anastasis export --pdb docs/trp_cage_folded.pdb
+  ✓ wrote docs/trp_cage_folded.pdb
+  ✓ wrote docs/trp_cage_rewound.pdb
+```
+
+The folded structure is the best conformation found by the reversible
+Monte Carlo; the rewound structure is the exact extended `(i·3.8, 0, 0)`
+chain recovered by applying the inverse. Both PDB files bind the
+certificate by SHA-256 in a `REMARK` record. The 42-residue amyloid-β
+sequence in `examples/amyloid_beta_42.fasta` exercises the two-word path.
+
+A host tape (`tapes/trp_cage.tape`) commits to the model's own trajectory
+between explicit markers, so `./bin/anastasis verify tapes/trp_cage.tape`
+replays the fold and rewinds it offline in about thirty seconds.
 
 ---
 
@@ -232,27 +275,32 @@ reversed gate list is the proof.
 
 ```console
 $ ./bin/anastasis version
-anastasis 0.8.0
+anastasis 0.9.0
 tape format anastasis-tape/1
 engine /Users/you/coyote-apple/target/release/coyote-apple
 model src/cipher.cy
+protein src/trp_cage.cy
 ```
 
 | command | what it does |
 |---|---|
+| `anastasis import <fasta> --out <model.cy>` | validate a real FASTA and emit a reversible 3D model |
+| `anastasis export --pdb <out.pdb>` | decode the walk into folded and rewound PDB structures |
 | `anastasis tape` | re-emit the schedule, run it, and write `tapes/cipher.tape` in Coyote |
+| `anastasis seal-host` | fold Trp-cage and bind `tapes/trp_cage.tape` in Coyote |
 | `anastasis verify [tape]` | re-hash the program and certificate, re-check every claim, replay the trajectory, compare the digest |
 | `anastasis demo` | fold, unfold, certify, tape, verify, render — timed end to end |
-| `anastasis doctor` | check the engine, the five certificates, and the tape |
+| `anastasis doctor` | check the engine, the six certificates, and the tapes |
 | `anastasis version` | print CLI, tape-format, engine, and model versions |
 
 The tape binds the program hash, the certificate hash, the run
 parameters, and one SHA-256 over the whole forward trajectory. It
 contains no timing, so regenerating it from the same inputs is
-byte-identical. `verify` re-derives the certificate from
-`src/cipher.cy`, replays the schedule with `revscale --stream`, and
-compares the digest against the tape. A single changed byte in the
-program, the certificate, or the digest fails verification.
+byte-identical. `verify` re-derives the certificate from the program,
+replays the trajectory (with `revscale --stream` for tensor models, or by
+re-running `main` for host models), and compares the digest against the
+tape. A single changed byte in the program, the certificate, or the
+digest fails verification.
 
 ---
 
@@ -295,6 +343,7 @@ digest exits non-zero.
 | `tests/prove6.sh` | 25 | tensor lowering, netlist equivalence, certificate |
 | `tests/prove7.sh` | 23 | scale, bounded memory, streaming, parallel tapes, GPU, float baseline |
 | `tests/prove8.sh` | 21 | CLI, byte-identical tape, verifier, three tamper rejections, demo |
+| `tests/prove9.sh` | 82 | FASTA validation, byte-reproducible emission, exact rewind, PDB, host tape, two-word model, no Python |
 
 ```console
 $ COYOTE=$HOME/coyote-apple/target/release/coyote-apple make prove
@@ -303,6 +352,7 @@ $ COYOTE=$HOME/coyote-apple/target/release/coyote-apple make prove5
 $ COYOTE=$HOME/coyote-apple/target/release/coyote-apple make prove6
 $ COYOTE=$HOME/coyote-apple/target/release/coyote-apple make prove7
 $ COYOTE=$HOME/coyote-apple/target/release/coyote-apple make prove8
+$ COYOTE=$HOME/coyote-apple/target/release/coyote-apple make prove9
 ```
 
 ---
@@ -380,20 +430,28 @@ src/hp3d.cy             Phase 2: 3D HP lattice, 21 residues
 src/nbody.cy            Phase 4: 3x3 reversible mass-spring membrane
 src/chain.cy            Phase 5: 16-bead coarse-grained polymer
 src/cipher.cy           Phase 6: 3 xor-coupling tensor layers (64 lanes)
-bin/anastasis           product CLI: tape, verify, demo, doctor, version
+src/trp_cage.cy         Phase 9: real 20-residue Trp-cage, emitted from FASTA
+examples/*.fasta        Phase 9: real 1L2Y and amyloid-β 1-42 sequences
+bin/anastasis           product CLI: import, export, tape, verify, demo, doctor
 tools/gen_chain.cy      Coyote generator for src/chain.cy
+tools/import_fasta.cy   Phase 9 FASTA → reversible model generator
+tools/export_pdb.cy     Phase 9 walk → PDB exporter
+tools/tape_host.cy      Phase 9 host-stratum tape writer
 tools/render.cy         Coyote-native SVG renderer
 tools/tape.cy           Coyote-native tape writer
 tapes/cipher.tape       program + certificate + run + trajectory digest
-tests/prove*.sh         seven fail-closed harnesses
-certs/*.cert.json       five certificates, 15 claims each
-certs/*.enc.json        encrypted-evaluation claims (2D, 3D)
+tapes/trp_cage.tape     Phase 9 host tape (fold + bit-exact rewind digest)
+tests/prove*.sh         eight fail-closed harnesses
+certs/*.cert.json       six certificates, 15 claims each
+certs/*.enc.json        encrypted-evaluation claims (2D, 3D, Trp-cage)
 netlists/*.json         two full netlists + three manifests
+docs/trp_cage_folded.pdb    Phase 9 folded C-alpha structure
+docs/trp_cage_rewound.pdb   Phase 9 bit-exact rewound chain
 docs/ANASTASIS.md       paper draft
 docs/TAPE.md            tape format and offline verifier
 docs/CERTIFICATE.md     certificate format
 docs/THERMODYNAMICS.md  zero-garbage accounting
-MEGAPLAN.md             the eight-phase plan, all landed
+MEGAPLAN.md             the nine-phase plan, all landed
 ```
 
 ---
