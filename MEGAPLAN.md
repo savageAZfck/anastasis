@@ -539,6 +539,51 @@ re-derived from the netlists. ✅
 **Landed:** `certs/offlattice_tensor.enc.json`,
 `certs/offlattice_tensor12.enc.json`, `tests/prove14.sh`.
 
+### Phase 15 — Compromises eliminated: native emission, direct ANE, i64 rung (landed)
+
+Three architectural compromises from Phases 11–12 are removed by
+upgrading the engines themselves:
+
+- ✅ **Native binary emission (coyote).** `write_bytes` and
+  `write_safetensors_i64` host builtins (hostck typing + VM dispatch,
+  fs capability, fail-closed name/shape validation). `gen11`/`gen13`
+  emit I64 safetensors natively from Coyote — byte-identical to the
+  retired POSIX-sh packer (deleted); decode-and-sum payload
+  verification stays in prove11/prove13.
+- ✅ **Direct ANE execution (no CoreML).** The graph builder emits
+  dense incidence matmuls (`G @ pos`, `S @ impulses`, 12 ops) as HWX
+  `.mil` graphs with contraction dims padded to the ≥32 conv1x1
+  template regime, executed directly on the Neural Engine via
+  mil_spec `compile_graph` + e5rt. Exactness is structural: operands
+  split into fp16-exact chunks (|chunk sums| < 2048) and recombined
+  in i64 host-side — bit-exact vs the Coyote reference at batch 1
+  and batch 256. (Measured en route: CoreML's scheduler places even
+  84M-MAC skinny matmuls on CPU; the HWX path has no scheduler —
+  the ANE executes the matmuls by construction.)
+- ✅ **First-class i64 tensor rev rung (coyote/coyote-apple).**
+  `DType::I64` end to end (parser, typeck, exact-domain-guarded
+  integer lane evaluation with floor division, vm param loading
+  without f16 rounding, storage-order `[N,K]` param convention
+  honored in eval matmul). `revck` admits a statically lowerable
+  class (elementwise add/sub/and/or, const mul/div, frozen-param
+  matmul, const shifts; indexing banned with diagnostics).
+  `rev_emit`'s tensor pass lowers i64 kernels per-element onto the
+  scalar gate machinery (adders, shift wiring, const-mul shift-add,
+  param-matmul contraction) with Bennett uncompute — the real
+  20-residue kernel lowers to **14,652,740 gates, garbage_bits = 0,
+  0 J**, `revcheck` exact on both pairs, trajectory bit-identical
+  to the independent reference. `zeros_i64` host constructor added.
+
+**Accept:** `anastasis gen15` emits the i64 rev kernel + params;
+`revcheck`/`rev_emit --tensor`/`therm` prove kick/drift exact with
+zero garbage; `make prove15` green; prove11–14 regression green. ✅
+
+**Landed:** engine commits in coyote/coyote-apple (builtins, I64
+rung, tensor gate pass); `tools/gen_offlattice_rev.cy`,
+`src/offlattice_tensor_rev.cy`, `models/offlattice_rev_*.safetensors`,
+`models/hwx/{graph_a,graph_b}.mil` + blobs, `tests/prove15.sh`
+(88 checks).
+
 ---
 
 ## 8. Metrics / definition of done
@@ -697,3 +742,8 @@ does not change — the system gets bigger.
     end to end (341.76M entries), faithful forward + inverse-label
     recovery in ciphertext space, zero wrong-key collisions in
     exhaustive probes, deterministic key commitments committed.
+16. ✅ Phase 15: compromises eliminated — native safetensors emission
+    in coyote-apple (shell packer deleted), dense incidence matmuls
+    executing directly on the ANE via HWX/e5rt (no CoreML), and a
+    first-class i64 tensor rev rung (14.65M gates, 0 garbage on the
+    real kernel), 88 checks green.

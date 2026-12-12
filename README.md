@@ -19,7 +19,7 @@ digests reproduce only from the exact program and certificate.
 
 ```console
 $ ./bin/anastasis version
-anastasis 0.14.0
+anastasis 0.15.0
 tape format anastasis-tape/1
 engine /Users/you/coyote-apple/target/release/coyote-apple
 model src/cipher.cy
@@ -48,10 +48,10 @@ $ make prove14                    # both MD steps garbled under encryption
 Everything is deterministic: the same inputs regenerate every model,
 data file, and certificate byte-for-byte, and the harnesses check
 exactly that. There is no Python and no external scientific library
-anywhere in the tree — the generator and models are pure Coyote, the
-silicon graph builder is Rust on the mil_spec toolchain, and the
-byte-level packing glue is POSIX shell. The harnesses grep for all
-three properties on every run.
+anywhere in the tree — the generator and models are pure Coyote
+(safetensors are emitted by a native engine builtin), and the
+silicon graph builder is Rust on the mil_spec toolchain. The
+harnesses grep for all of these properties on every run.
 
 ---
 
@@ -223,13 +223,14 @@ $ make prove11      # safetensors payloads, tensor≡scalar, double rewind
 $ make prove12      # CoreML graph ≡ Coyote reference, batch-256, plans
 $ make prove13      # second structure end to end (n = 12)
 $ make prove14      # garbled circuits: faithful, inverse labels, wrong-key
+$ make prove15      # i64 tensor rev rung: direct gate lowering, zero garbage
 $ make all          # everything, fail-closed (gate emission and garbling dominate)
 ```
 
-**610 checks, all green:** lattice (25 + 20 + 24), tensor
+**698 checks, all green:** lattice (25 + 20 + 24), tensor
 lowering (25), scale (23), CLI/tape (21), FASTA (86), off-lattice
 PDB (106), tensor form (89), silicon graph (46), second structure
-(94), encrypted MD (51).
+(94), encrypted MD (51), i64 tensor rung (88).
 
 ---
 

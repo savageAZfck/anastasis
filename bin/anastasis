@@ -7,6 +7,7 @@
 #   anastasis gen12                                compile the tensor step to a CoreML graph
 #   anastasis gen13                                emit the 12-residue tensor model + safetensors
 #   anastasis enc14                                garble both tensor steps (encrypted reversible MD)
+#   anastasis gen15                                emit the i64 tensor rev kernel + its params
 #   anastasis export --pdb <out.pdb>                 folded + rewound PDB structures
 #   anastasis export-offlattice --pdb <out.pdb>      folded + rewound off-lattice PDB
 #   anastasis seal-host [offlattice]                 bind a host tape
@@ -24,7 +25,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
-VERSION="0.14.0"
+VERSION="0.15.0"
 TAPE_FORMAT="anastasis-tape/1"
 MODEL="src/cipher.cy"
 CERT="certs/cipher.cert.json"
@@ -40,6 +41,7 @@ OFF_INPUT="examples/offlattice_1l2y.input"
 OFF_PDB="examples/pdb/1L2Y.pdb"
 TENSOR_MODEL="src/offlattice_tensor.cy"
 TENSOR12_MODEL="src/offlattice_tensor12.cy"
+TENSORREV_MODEL="src/offlattice_tensor_rev.cy"
 LANES="${LANES:-1000000}"
 STEPS="${STEPS:-10000}"
 THREADS="${THREADS:-8}"
@@ -77,6 +79,7 @@ cmd_version() {
   printf 'offlattice %s\n' "$OFF_MODEL"
   printf 'tensor %s\n' "$TENSOR_MODEL"
   printf 'tensor12 %s\n' "$TENSOR12_MODEL"
+  printf 'tensor_rev %s\n' "$TENSORREV_MODEL"
 }
 
 # --- Phase 9: real protein ingestion ---------------------------------------
@@ -282,6 +285,13 @@ cmd_enc14() {
   printf 'offlattice_tensor.enc.json written\n'
   "$COYOTE" enc_rev src/offlattice_tensor12.cy --fn step --json > certs/offlattice_tensor12.enc.json
   printf 'offlattice_tensor12.enc.json written\n'
+}
+
+# --- Phase 15: first-class i64 tensor rev kernel ------------------------------
+cmd_gen15() {
+  printf '%s\n' "examples/offlattice_1l2y.input" "src/offlattice_tensor_rev.cy" \
+    "models/offlattice_rev_" > gen_offlattice_rev_job.txt
+  "$COYOTE" run tools/gen_offlattice_rev.cy --cpu
 }
 
 cmd_seal_host() {
@@ -524,6 +534,7 @@ case "${1:-}" in
   gen12) shift; cmd_gen12 "$@" ;;
   gen13) shift; cmd_gen13 "$@" ;;
   enc14) shift; cmd_enc14 "$@" ;;
+  gen15) shift; cmd_gen15 "$@" ;;
   export) shift; cmd_export "$@" ;;
   export-offlattice) shift; cmd_export_offlattice "$@" ;;
   seal-host) shift; cmd_seal_host "${1:-trp}" ;;

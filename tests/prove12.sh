@@ -150,6 +150,9 @@ for f in graph_a.mil graph_b.mil g.bin s.bin; do
 done
 
 # --- 4. direct ANE execution matches the reference bit-for-bit ------------------
+# Fresh HWX compile: a stale cache from an interrupted emit can carry a
+# corrupt .macho (observed: loadModel failed: unknown).
+rm -rf "$HWX/cache_a" "$HWX/cache_b"
 if "$BUILDER" run "$HWX" "$DATA" 16 1 >"$TMP/run_ane.log" 2>&1; then
   ok "the HWX graphs execute directly on the ANE (16 steps, batch 1)"
 else
