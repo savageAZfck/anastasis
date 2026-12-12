@@ -14,7 +14,7 @@ lowers it to gates, and the runtime proves `inv^N ∘ f^N = id` over the
 whole trajectory.
 
 ```
-ANASTASIS v0.10.0          all ten phases landed
+ANASTASIS v0.10.0          all capabilities landed
 engine coyote-apple@41ed0d9
 tape anastasis-tape/1
 ```
@@ -60,9 +60,7 @@ demo wall time: 315s (5 min 15s)
 
 ---
 
-## The six capabilities
-
-One engine, one certificate shape, one offline verifier, six programs.
+## What it does
 
 | # | Program | Capability | Measured result | Gates | Garbage |
 |---|---|---|---|---|---|
@@ -72,6 +70,8 @@ One engine, one certificate shape, one offline verifier, six programs.
 | 4 | `src/nbody.cy` | 9-body mass-spring membrane | 10,000 forward + 10,000 backward | 3,946,682 | 0 bits |
 | 5 | `src/chain.cy` | 16-bead coarse-grained polymer | 10,000 forward + 10,000 backward | 26,541,792 | 0 bits |
 | 6 | `src/cipher.cy` | tensor `rev fn` coupling layer | 3 layers, 64 lanes, 10,000-step chain | 20,480 CNOT | 0 bits |
+| 7 | `src/trp_cage.cy` | real Trp-cage protein folded from FASTA | PDB export, bit-exact rewind | host tape | 0 bits |
+| 8 | `src/offlattice.cy` | off-lattice 1L2Y C-alpha MD, exact fixed point | energy descent, exact rewound PDB | 20,768,432 | 0 bits |
 
 Every row is certified by the same engine, in the same certificate shape,
 and re-derived offline by `certify --check`. Landauer floor: 0 J at 300 K
@@ -79,7 +79,9 @@ on every row.
 
 ---
 
-## Real proteins (Phase 9)
+## Real FASTA and experimental PDB ingestion
+
+### FASTA to reversible 3D model
 
 A real FASTA file is the only input. `anastasis import` validates every
 residue against the 20-letter IUPAC alphabet, maps the sequence to the HP
@@ -116,19 +118,13 @@ chain recovered by applying the inverse. Both PDB files bind the
 certificate by SHA-256 in a `REMARK` record. The 42-residue amyloid-β
 sequence in `examples/amyloid_beta_42.fasta` exercises the two-word path.
 
-A host tape (`tapes/trp_cage.tape`) commits to the model's own trajectory
-between explicit markers, so `./bin/anastasis verify tapes/trp_cage.tape`
-replays the fold and rewinds it offline in about thirty seconds.
+### Experimental PDB to off-lattice fixed-point MD
 
----
-
-## Off-lattice proteins (Phase 10)
-
-Phase 9 folds a discrete walk. Phase 10 removes the lattice: the input is
-a real experimental PDB structure, quantized to exact milli-ångström
-integers, and integrated with velocity Verlet in exact Q-format fixed
-point. There is no float, no `sqrt`, no division, and no multiplier in the
-reversible kernel; every stage is a compiler-derived bijection.
+The input is a real experimental PDB structure (1L2Y model 1), quantized
+to exact milli-ångström integers, and integrated with velocity Verlet in
+exact Q-format fixed point. There is no float, no `sqrt`, no division, and
+no multiplier in the reversible kernel; every stage is a
+compiler-derived bijection.
 
 ```console
 $ ./bin/anastasis import-pdb examples/pdb/1L2Y.pdb --out src/offlattice.cy
@@ -185,114 +181,6 @@ $ ./bin/anastasis verify tapes/offlattice.tape
   ✓ trajectory digest reproduced
 ✓ tape verified — program, certificate, and trajectory agree
 ```
-
----
-
-## The programs
-
-### 1 · 2D HP lattice
-
-A 20-residue hydrophobic–polar protein on a 2D lattice. The Metropolis
-decision is **recorded, not consumed**: a move packs a direction delta and
-an accept bit into one integer, and the reversible kernel is one XOR.
-
-| | |
-|---|---|
-| search | 200,000 reversible Monte Carlo steps, deterministic 32-bit LCG |
-| final state | `pos = 147513736694`, energy `−5` |
-| best state | energy `−8` |
-| un-fold | initial state recovered **bit-exactly** |
-| kernel | `apply(apply(p, mv), mv) = p` |
-| netlist | 4,664 `NOT`/`CNOT`/`Toffoli` gates |
-| certificate | `466c736eb0e885fa`, all 15 claims held |
-
-### 2 · 3D HP lattice
-
-The same primitive on a harder lattice: three dimensions, six directions
-per bond, 3 bits per bond packed into one `i64`.
-
-| | |
-|---|---|
-| search | 300,000 reversible Monte Carlo steps |
-| final state | `pos = 199608119809560770`, energy `−7` |
-| best state | energy `−12` |
-| un-fold | initial 3D walk recovered **bit-exactly** |
-| netlist | 4,664 gates |
-| certificate | all 15 claims held |
-
-### 3 · Encrypted simulation
-
-The simulator never sees the plaintext conformation. It computes on
-128-bit labels, decodes the forward result, and runs the *same* 4,664-gate
-netlist backward to recover the input labels.
-
-| | |
-|---|---|
-| garbling | 1,026 wires · 4,664 gates · 50,936 table entries |
-| forward | decodes to the plaintext result |
-| backward | the tables recover every input label |
-| wrong-key probes | 50,936 |
-| collisions | **0** |
-| claim | `faithful=true`, `inverse_labels=true` |
-
-### 4 · Reversible membrane
-
-A 3×3 mass-spring membrane, 9 bodies, open boundaries. Velocity Verlet in
-three stages — half kick · drift · half kick — with a graph-Laplacian
-force law: add, subtract, shift. No multiplication, no division, no
-floating point.
-
-![the membrane, before and after](docs/membrane.svg)
-
-| | |
-|---|---|
-| steps | 10,000 forward, 10,000 backward |
-| un-fold | initial membrane recovered **bit-exactly** |
-| netlist | **3,946,682** gates |
-| garbage | **0 bits** |
-| certificate | all 15 claims held |
-
-### 5 · Coarse-grained polymer
-
-48 coordinates, 48 velocities, three force terms per bead per axis, all in
-exact Q-format fixed point. Harmonic bonds, a fourth-difference bending
-stiffness, and an optical trap. The generator that emits the scalar model
-is itself a Coyote program.
-
-![the polymer, before and after](docs/chain.svg)
-
-| | |
-|---|---|
-| model | 16 beads in 3D, open boundaries |
-| generator | `tools/gen_chain.cy` |
-| steps | 10,000 forward, 10,000 backward |
-| un-fold | initial chain recovered **bit-exactly** |
-| netlist | **26,541,792** gates |
-| garbage | **0 bits** |
-
-### 6 · Tensor rung
-
-A tensor `rev fn` is a bijection on the tensor stratum:
-`rev fn f(state: T, ctx...) -> T`, one state thread, pure `let`s of
-context, every update targeting the state. The reversible update is
-`v ^= F(ctx)` — bitwise xor — so the body lowers to one `CNOT` per lane
-per bit, with no ancillas anywhere.
-
-![the tensor rung](docs/tensor.svg)
-
-| | |
-|---|---|
-| model | 3 xor-coupling layers over a 64-lane vector |
-| update | `v ^= F(ctx)`: CNOT only |
-| chain | 10,000 steps forward, 10,000 backward, recovered **bit-exactly** |
-| netlist | **20,480** `CNOT`, `Toffoli` 0 |
-| ancillas | **0** |
-| certificate | all 15 claims held |
-
-That is the coupling primitive a RevNet is built from, `x ^= F(ctx)`,
-proved at the gate level. The inverse is the reverse gate list, and the
-emitter checks that the reversed netlist restores every wire on every
-round.
 
 ---
 
@@ -497,42 +385,42 @@ accounting.
 ## What's in the box
 
 ```
-src/hp2d.cy             Phase 1: 2D HP lattice, 20 residues
-src/hp3d.cy             Phase 2: 3D HP lattice, 21 residues
-src/nbody.cy            Phase 4: 3x3 reversible mass-spring membrane
-src/chain.cy            Phase 5: 16-bead coarse-grained polymer
-src/cipher.cy           Phase 6: 3 xor-coupling tensor layers (64 lanes)
-src/trp_cage.cy         Phase 9: real 20-residue Trp-cage, emitted from FASTA
-src/offlattice.cy       Phase 10: off-lattice 1L2Y C-alpha MD, exact fixed point
-examples/pdb/1L2Y.pdb   Phase 10: experimental Trp-cage NMR structure
-examples/offlattice_1l2y.input  Phase 10: normalized milli-angstrom coordinates
-examples/*.fasta        Phase 9: real 1L2Y and amyloid-β 1-42 sequences
+src/hp2d.cy             2D HP lattice, 20 residues
+src/hp3d.cy             3D HP lattice, 21 residues
+src/nbody.cy            3x3 reversible mass-spring membrane
+src/chain.cy            16-bead coarse-grained polymer
+src/cipher.cy           3 xor-coupling tensor layers (64 lanes)
+src/trp_cage.cy         real 20-residue Trp-cage, emitted from FASTA
+src/offlattice.cy       off-lattice 1L2Y C-alpha MD, exact fixed point
+examples/pdb/1L2Y.pdb   experimental Trp-cage NMR structure
+examples/offlattice_1l2y.input  normalized milli-angstrom coordinates
+examples/*.fasta        real 1L2Y and amyloid-β 1-42 sequences
 bin/anastasis           product CLI: import, import-pdb, export, tape, verify, doctor
 tools/gen_chain.cy      Coyote generator for src/chain.cy
-tools/import_fasta.cy   Phase 9 FASTA → reversible model generator
-tools/import_pdb.cy     Phase 10 PDB → exact milli-angstrom coordinates
-tools/gen_offlattice.cy Phase 10 off-lattice model generator
-tools/export_pdb.cy     Phase 9/10 PDB exporter (lattice and off-lattice)
-tools/tape_host.cy      Phase 9 host-stratum tape writer
-tools/tape_offlattice.cy Phase 10 off-lattice tape writer
+tools/import_fasta.cy   FASTA → reversible model generator
+tools/import_pdb.cy     PDB → exact milli-angstrom coordinates
+tools/gen_offlattice.cy off-lattice model generator
+tools/export_pdb.cy     PDB exporter (lattice and off-lattice)
+tools/tape_host.cy      host-stratum tape writer
+tools/tape_offlattice.cy off-lattice tape writer
 tools/render.cy         Coyote-native SVG renderer
 tools/tape.cy           Coyote-native tape writer
 tapes/cipher.tape       program + certificate + run + trajectory digest
-tapes/trp_cage.tape     Phase 9 host tape (fold + bit-exact rewind digest)
-tapes/offlattice.tape   Phase 10 host tape (simulation + bit-exact rewind digest)
+tapes/trp_cage.tape     host tape (fold + bit-exact rewind digest)
+tapes/offlattice.tape   host tape (simulation + bit-exact rewind digest)
 tests/prove*.sh         nine fail-closed harnesses
 certs/*.cert.json       seven certificates, 15 claims each
 certs/*.enc.json        encrypted-evaluation claims (2D, 3D, Trp-cage)
 netlists/*.json         three full netlists + three manifests
-docs/trp_cage_folded.pdb    Phase 9 folded C-alpha structure
-docs/trp_cage_rewound.pdb   Phase 9 bit-exact rewound chain
-docs/offlattice_folded.pdb  Phase 10 relaxed off-lattice structure
-docs/offlattice_rewound.pdb Phase 10 exact input structure
+docs/trp_cage_folded.pdb    folded C-alpha structure
+docs/trp_cage_rewound.pdb   bit-exact rewound chain
+docs/offlattice_folded.pdb  relaxed off-lattice structure
+docs/offlattice_rewound.pdb exact input structure
 docs/ANASTASIS.md       paper draft
 docs/TAPE.md            tape format and offline verifier
 docs/CERTIFICATE.md     certificate format
 docs/THERMODYNAMICS.md  zero-garbage accounting
-MEGAPLAN.md            the phase plan, all landed
+MEGAPLAN.md            the project roadmap, all landed
 ```
 
 ---
