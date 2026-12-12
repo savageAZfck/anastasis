@@ -10,6 +10,7 @@ MODEL9  ?= src/trp_cage.cy
 MODEL10 ?= src/offlattice.cy
 MODEL11 ?= src/offlattice_tensor.cy
 MODEL13 ?= src/offlattice_tensor12.cy
+MODEL14 ?= src/offlattice_tensor.cy
 TRP_FASTA ?= examples/trp_cage_1l2y.fasta
 PDB10 ?= examples/pdb/1L2Y.pdb
 
@@ -19,7 +20,7 @@ SCALE_LANES ?= 1000000
 SCALE_STEPS ?= 10000
 SCALE_THREADS ?= 8
 
-.PHONY: all prove prove3d prove4 prove5 prove6 prove7 prove8 prove9 prove10 prove11 prove12 prove13 \
+.PHONY: all prove prove3d prove4 prove5 prove6 prove7 prove8 prove9 prove10 prove11 prove12 prove13 prove14 \
         run run3d run4 run5 run6 run7 scale scale-full \
         tape verify-tape demo doctor \
         emit emit3d emit4 emit5 emit6 therm therm3d therm4 therm5 therm6 \
@@ -30,10 +31,11 @@ SCALE_THREADS ?= 8
         gen11 run11 emit11 therm11 cert11 verify11 \
         gen12 run12 plan12 build12 \
         gen13 run13 emit13 therm13 cert13 verify13 \
+        enc14 \
         verify-offlattice \
         clean
 
-all: prove prove3d prove4 prove5 prove6 prove7 prove8 prove9 prove10 prove11 prove12 prove13
+all: prove prove3d prove4 prove5 prove6 prove7 prove8 prove9 prove10 prove11 prove12 prove13 prove14
 
 prove:
 	COYOTE=$(COYOTE) ./tests/prove.sh
@@ -75,6 +77,11 @@ prove12:
 # Phase 13 — second structure: the n-generic generator on 12 residues.
 prove13:
 	COYOTE=$(COYOTE) ./tests/prove13.sh
+
+# Phase 14 — encrypted reversible MD: Yao-garbled gate netlists of the
+# exact tensor steps, with inverse recovery in label space.
+prove14:
+	COYOTE=$(COYOTE) ./tests/prove14.sh
 
 import:
 	./bin/anastasis import $(TRP_FASTA) --out $(MODEL9) \
@@ -289,6 +296,11 @@ cert13:
 
 verify13:
 	$(COYOTE) certify --check certs/offlattice_tensor12.cert.json
+
+# Phase 14 — garble both tensor steps (each wire gets two 128-bit labels;
+# forward and backward tables; wrong-key probes counted exhaustively).
+enc14:
+	./bin/anastasis enc14
 
 # Regenerate the model source with the Coyote generator.
 gen:

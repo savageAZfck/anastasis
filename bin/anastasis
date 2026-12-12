@@ -6,6 +6,7 @@
 #   anastasis gen11                                emit tensor model + safetensors params
 #   anastasis gen12                                compile the tensor step to a CoreML graph
 #   anastasis gen13                                emit the 12-residue tensor model + safetensors
+#   anastasis enc14                                garble both tensor steps (encrypted reversible MD)
 #   anastasis export --pdb <out.pdb>                 folded + rewound PDB structures
 #   anastasis export-offlattice --pdb <out.pdb>      folded + rewound off-lattice PDB
 #   anastasis seal-host [offlattice]                 bind a host tape
@@ -23,7 +24,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
-VERSION="0.13.0"
+VERSION="0.14.0"
 TAPE_FORMAT="anastasis-tape/1"
 MODEL="src/cipher.cy"
 CERT="certs/cipher.cert.json"
@@ -278,6 +279,14 @@ cmd_gen12() {
   "$milspec/target/release/milc" plan models/compiled/offlattice_step.mlmodelc --units ane 2>/dev/null | tail -3
 }
 
+# --- Phase 14: encrypted reversible MD ---------------------------------------
+cmd_enc14() {
+  "$COYOTE" enc_rev src/offlattice_tensor.cy --fn step --json > certs/offlattice_tensor.enc.json
+  printf 'offlattice_tensor.enc.json written\n'
+  "$COYOTE" enc_rev src/offlattice_tensor12.cy --fn step --json > certs/offlattice_tensor12.enc.json
+  printf 'offlattice_tensor12.enc.json written\n'
+}
+
 cmd_seal_host() {
   local mode="${1:-trp}"
   if [ "$mode" = "offlattice" ]; then
@@ -517,6 +526,7 @@ case "${1:-}" in
   gen11) shift; cmd_gen11 "$@" ;;
   gen12) shift; cmd_gen12 "$@" ;;
   gen13) shift; cmd_gen13 "$@" ;;
+  enc14) shift; cmd_enc14 "$@" ;;
   export) shift; cmd_export "$@" ;;
   export-offlattice) shift; cmd_export_offlattice "$@" ;;
   seal-host) shift; cmd_seal_host "${1:-trp}" ;;

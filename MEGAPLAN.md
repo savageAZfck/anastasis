@@ -513,6 +513,32 @@ and safetensors byte-for-byte, `make prove13` is green, and
 `tools/tensor_ref12.cy`, `certs/offlattice_tensor12.cert.json`,
 `tests/prove13.sh` (+ job-file generalization of the generator/packer).
 
+### Phase 14 — Encrypted reversible MD (landed)
+
+- ✅ Both tensor steps garbled by `enc_rev` (Yao): two 128-bit labels
+  per wire version, one-time-pad tables per gate, evaluator sees
+  labels only. 20-residue step: 1,577,984 wires · 20,768,432 gates ·
+  222,760,632 entries. 12-residue step: 843,520 wires ·
+  11,102,636 gates · 119,001,520 entries.
+- ✅ Forward evaluation is faithful (decodes to the plaintext result
+  on every sampled output field) and the backward tables recover
+  every initial label identically — inversion in ciphertext space,
+  no plaintext in either direction.
+- ✅ Wrong-key soundness measured exhaustively: all 341,762,152
+  entries probed, **0 collisions** with valid labels.
+- ✅ Garbling is deterministic (key derived from the netlist): key
+  commitments and netlist SHA-256s committed in
+  `certs/offlattice_tensor{,12}.enc.json` and re-derived by the
+  harness (`anastasis enc14`). Substantiates the
+  `encrypted_reversible` claim both certificates already carry.
+
+**Accept:** `anastasis enc14` garbles both steps; `make prove14` is
+green with faithful/inverse-label verdicts and zero collisions
+re-derived from the netlists. ✅
+
+**Landed:** `certs/offlattice_tensor.enc.json`,
+`certs/offlattice_tensor12.enc.json`, `tests/prove14.sh`.
+
 ---
 
 ## 8. Metrics / definition of done
@@ -667,3 +693,7 @@ does not change — the system gets bigger.
     real structure (12 residues) end to end: Coyote model, payload-
     verified safetensors, gate netlist, certificate, silicon graph,
     94 checks green, 20-residue artifacts pinned byte-identical.
+15. ✅ Phase 14: encrypted reversible MD — both tensor steps Yao-garbled
+    end to end (341.76M entries), faithful forward + inverse-label
+    recovery in ciphertext space, zero wrong-key collisions in
+    exhaustive probes, deterministic key commitments committed.
