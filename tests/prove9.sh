@@ -80,7 +80,11 @@ if ./bin/anastasis version >"$TMP/version.log" 2>&1; then
 else
   bad "anastasis version failed"
 fi
-contains "CLI is version 0.9.0" "anastasis 0.9.0" "$TMP/version.log"
+if grep -qE '^anastasis [0-9]+\.[0-9]+\.[0-9]+$' "$TMP/version.log"; then
+  ok "CLI reports a semantic version"
+else
+  bad "CLI does not report a semantic version"
+fi
 contains "CLI exposes the protein model" "src/trp_cage.cy" "$TMP/version.log"
 
 # --- 3. the benchmark FASTAs are the real sequences ------------------------

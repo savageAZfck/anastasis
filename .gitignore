@@ -11,3 +11,7 @@ run7.txt
 run9.txt
 import_job.txt
 export_job.txt
+run10.txt
+import_pdb_job.txt
+gen_offlattice_job.txt
+netlists/offlattice.net.json

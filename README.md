@@ -14,7 +14,7 @@ lowers it to gates, and the runtime proves `inv^N ∘ f^N = id` over the
 whole trajectory.
 
 ```
-ANASTASIS v0.9.0          all nine phases landed
+ANASTASIS v0.10.0          all ten phases landed
 engine coyote-apple@41ed0d9
 tape anastasis-tape/1
 ```
@@ -119,6 +119,72 @@ sequence in `examples/amyloid_beta_42.fasta` exercises the two-word path.
 A host tape (`tapes/trp_cage.tape`) commits to the model's own trajectory
 between explicit markers, so `./bin/anastasis verify tapes/trp_cage.tape`
 replays the fold and rewinds it offline in about thirty seconds.
+
+---
+
+## Off-lattice proteins (Phase 10)
+
+Phase 9 folds a discrete walk. Phase 10 removes the lattice: the input is
+a real experimental PDB structure, quantized to exact milli-ångström
+integers, and integrated with velocity Verlet in exact Q-format fixed
+point. There is no float, no `sqrt`, no division, and no multiplier in the
+reversible kernel; every stage is a compiler-derived bijection.
+
+```console
+$ ./bin/anastasis import-pdb examples/pdb/1L2Y.pdb --out src/offlattice.cy
+  model 1
+  chain A
+  residues 20
+  atoms 20
+  sequence NLYIQWLKDGGPSSGRPPPS
+  scale_milli 1000
+  lattice_coordinates 0
+  ...
+  ✓ wrote src/offlattice.cy
+```
+
+The force field is an exact harmonic elastic network with four terms:
+
+| term | pairs | rest |
+|---|---|---|
+| covalent bond | `i, i+1` | 3.8 Å along the input bond direction |
+| bond angle | `i, i+2` | the input 1-3 separation |
+| dihedral | `i, i+3` | the input 1-4 separation |
+| HP/MJ contact | `i, j` within 8 Å | the input contact vector, 88% for hydrophobic pairs, 96% otherwise |
+
+Every term is linear in the positions and symmetric, so a half kick
+`v += F(x)` inverts by subtraction. There is no clamp, no checkpoint, and
+no stored inverse. The 1-3 and 1-4 terms are distance restraints that
+penalize bond-angle and dihedral changes; the contact wells are repulsive
+inside their rest separation, so they enforce excluded volume without a
+branch.
+
+| | |
+|---|---|
+| simulation | 20 residues, 2,000 forward + 2,000 inverse steps |
+| force terms | 19 bonds · 18 angles · 17 dihedrals · 33 contacts |
+| energy | 7,675 → 5,564 (fixed-point units) |
+| motion | all 20 C-alpha atoms move; a real conformational relaxation |
+| recovery | `recovered 1`, `revcheck max|Δ| 0.000000` |
+| netlist | 20,768,432 gates, **0 garbage bits**, 0 J Landauer floor |
+| PDB | the rewound coordinates match 1L2Y model 1 exactly |
+
+```console
+$ ./bin/anastasis export-offlattice --pdb docs/offlattice_folded.pdb
+  moved_atoms 20
+  rewound_matches input_structure
+  folded_moved from the input structure
+  ✓ wrote docs/offlattice_folded.pdb
+  ✓ wrote docs/offlattice_rewound.pdb
+
+$ ./bin/anastasis verify tapes/offlattice.tape
+  ✓ program hash matches the tape
+  ✓ certificate hash matches the tape
+  ✓ every claim in certs/offlattice.cert.json holds
+  ✓ the model recovered the initial conformation bit-exactly
+  ✓ trajectory digest reproduced
+✓ tape verified — program, certificate, and trajectory agree
+```
 
 ---
 
@@ -275,22 +341,26 @@ reversed gate list is the proof.
 
 ```console
 $ ./bin/anastasis version
-anastasis 0.9.0
+anastasis 0.10.0
 tape format anastasis-tape/1
 engine /Users/you/coyote-apple/target/release/coyote-apple
 model src/cipher.cy
 protein src/trp_cage.cy
+offlattice src/offlattice.cy
 ```
 
 | command | what it does |
 |---|---|
 | `anastasis import <fasta> --out <model.cy>` | validate a real FASTA and emit a reversible 3D model |
+| `anastasis import-pdb <pdb> --out <model.cy>` | ingest an experimental PDB and emit the off-lattice MD model |
 | `anastasis export --pdb <out.pdb>` | decode the walk into folded and rewound PDB structures |
+| `anastasis export-offlattice --pdb <out.pdb>` | write the folded and exact-rewound off-lattice PDB structures |
 | `anastasis tape` | re-emit the schedule, run it, and write `tapes/cipher.tape` in Coyote |
 | `anastasis seal-host` | fold Trp-cage and bind `tapes/trp_cage.tape` in Coyote |
+| `anastasis seal-host offlattice` | simulate 1L2Y and bind `tapes/offlattice.tape` in Coyote |
 | `anastasis verify [tape]` | re-hash the program and certificate, re-check every claim, replay the trajectory, compare the digest |
 | `anastasis demo` | fold, unfold, certify, tape, verify, render — timed end to end |
-| `anastasis doctor` | check the engine, the six certificates, and the tapes |
+| `anastasis doctor` | check the engine, the seven certificates, and the tapes |
 | `anastasis version` | print CLI, tape-format, engine, and model versions |
 
 The tape binds the program hash, the certificate hash, the run
@@ -343,7 +413,8 @@ digest exits non-zero.
 | `tests/prove6.sh` | 25 | tensor lowering, netlist equivalence, certificate |
 | `tests/prove7.sh` | 23 | scale, bounded memory, streaming, parallel tapes, GPU, float baseline |
 | `tests/prove8.sh` | 21 | CLI, byte-identical tape, verifier, three tamper rejections, demo |
-| `tests/prove9.sh` | 82 | FASTA validation, byte-reproducible emission, exact rewind, PDB, host tape, two-word model, no Python |
+| `tests/prove9.sh` | 86 | FASTA validation, byte-reproducible emission, exact rewind, PDB, host tape, two-word model, no Python |
+| `tests/prove10.sh` | 106 | PDB ingestion, exact quantization, integer-only kernel, off-lattice dynamics, rewound PDB match, host tape, no Python |
 
 ```console
 $ COYOTE=$HOME/coyote-apple/target/release/coyote-apple make prove
@@ -353,6 +424,7 @@ $ COYOTE=$HOME/coyote-apple/target/release/coyote-apple make prove6
 $ COYOTE=$HOME/coyote-apple/target/release/coyote-apple make prove7
 $ COYOTE=$HOME/coyote-apple/target/release/coyote-apple make prove8
 $ COYOTE=$HOME/coyote-apple/target/release/coyote-apple make prove9
+$ COYOTE=$HOME/coyote-apple/target/release/coyote-apple make prove10
 ```
 
 ---
@@ -431,27 +503,36 @@ src/nbody.cy            Phase 4: 3x3 reversible mass-spring membrane
 src/chain.cy            Phase 5: 16-bead coarse-grained polymer
 src/cipher.cy           Phase 6: 3 xor-coupling tensor layers (64 lanes)
 src/trp_cage.cy         Phase 9: real 20-residue Trp-cage, emitted from FASTA
+src/offlattice.cy       Phase 10: off-lattice 1L2Y C-alpha MD, exact fixed point
+examples/pdb/1L2Y.pdb   Phase 10: experimental Trp-cage NMR structure
+examples/offlattice_1l2y.input  Phase 10: normalized milli-angstrom coordinates
 examples/*.fasta        Phase 9: real 1L2Y and amyloid-β 1-42 sequences
-bin/anastasis           product CLI: import, export, tape, verify, demo, doctor
+bin/anastasis           product CLI: import, import-pdb, export, tape, verify, doctor
 tools/gen_chain.cy      Coyote generator for src/chain.cy
 tools/import_fasta.cy   Phase 9 FASTA → reversible model generator
-tools/export_pdb.cy     Phase 9 walk → PDB exporter
+tools/import_pdb.cy     Phase 10 PDB → exact milli-angstrom coordinates
+tools/gen_offlattice.cy Phase 10 off-lattice model generator
+tools/export_pdb.cy     Phase 9/10 PDB exporter (lattice and off-lattice)
 tools/tape_host.cy      Phase 9 host-stratum tape writer
+tools/tape_offlattice.cy Phase 10 off-lattice tape writer
 tools/render.cy         Coyote-native SVG renderer
 tools/tape.cy           Coyote-native tape writer
 tapes/cipher.tape       program + certificate + run + trajectory digest
 tapes/trp_cage.tape     Phase 9 host tape (fold + bit-exact rewind digest)
-tests/prove*.sh         eight fail-closed harnesses
-certs/*.cert.json       six certificates, 15 claims each
+tapes/offlattice.tape   Phase 10 host tape (simulation + bit-exact rewind digest)
+tests/prove*.sh         nine fail-closed harnesses
+certs/*.cert.json       seven certificates, 15 claims each
 certs/*.enc.json        encrypted-evaluation claims (2D, 3D, Trp-cage)
-netlists/*.json         two full netlists + three manifests
+netlists/*.json         three full netlists + three manifests
 docs/trp_cage_folded.pdb    Phase 9 folded C-alpha structure
 docs/trp_cage_rewound.pdb   Phase 9 bit-exact rewound chain
+docs/offlattice_folded.pdb  Phase 10 relaxed off-lattice structure
+docs/offlattice_rewound.pdb Phase 10 exact input structure
 docs/ANASTASIS.md       paper draft
 docs/TAPE.md            tape format and offline verifier
 docs/CERTIFICATE.md     certificate format
 docs/THERMODYNAMICS.md  zero-garbage accounting
-MEGAPLAN.md             the nine-phase plan, all landed
+MEGAPLAN.md            the phase plan, all landed
 ```
 
 ---

@@ -159,6 +159,27 @@ host fn read_seq(path: str) -> str {
     return seq;
 }
 
+host fn trim_str(s: str) -> str {
+    var a = 0;
+    var b = len(s);
+    while a < b && slice_str(s, a, a + 1) == " " { a += 1; }
+    while b > a && slice_str(s, b - 1, b) == " " { b -= 1; }
+    return slice_str(s, a, b);
+}
+
+host fn str_after(text: str, key: str) -> str {
+    let lines = split(text, "\n");
+    var i = 0;
+    while i < len(lines) {
+        let p = split(lines[i], " ");
+        if len(p) >= 2 && p[0] == key {
+            return trim_str(slice_str(lines[i], len(key) + 1, len(lines[i])));
+        }
+        i += 1;
+    }
+    return "";
+}
+
 host fn num_after(text: str, key: str) -> i64 {
     let lines = split(text, "\n");
     var i = 0;
@@ -222,6 +243,34 @@ host fn pdb_text(tag: str, seq: str, c: Coords, energy: i64, steps: i64, cert_sh
     return s;
 }
 
+// Off-lattice export: coordinates are already milli-angstrom integers, so
+// they are written without rescaling. This is what makes the rewound PDB
+// byte-identical, coordinate for coordinate, to the input structure.
+host fn pdb_text_off(tag: str, seq: str, c: Coords, energy: i64, steps: i64,
+                     cert_sha: str, source: str) -> str {
+    var s = "HEADER    ANASTASIS OFF-LATTICE PROTEIN\n";
+    s = s + "REMARK   1 " + tag + "\n";
+    s = s + "REMARK   2 RESIDUES " + str(c.n) + "\n";
+    s = s + "REMARK   3 ENERGY " + str(energy) + " STEPS " + str(steps) + "\n";
+    s = s + "REMARK   4 CERTIFICATE SHA256 " + cert_sha + "\n";
+    s = s + "REMARK   5 REVERSIBLE APPLY_INV^N O APPLY^N = ID\n";
+    s = s + "REMARK   6 COORDINATES MILLI-ANGSTROM SOURCE " + source + "\n";
+    var i = 0;
+    while i < c.n {
+        let code = aa_code(slice_str(seq, i, i + 1));
+        let rn = res3(code);
+        s = s + "ATOM  " + pad_left(str(i + 1), 5) + " " + " CA " + " " + rn + " " + "A" + pad_left(str(i + 1), 4) + "    " + pad_left(fixed3(c.xs[i]), 8) + pad_left(fixed3(c.ys[i]), 8) + pad_left(fixed3(c.zs[i]), 8) + "  1.00  0.00           C\n";
+        i += 1;
+    }
+    i = 0;
+    while i + 1 < c.n {
+        s = s + "CONECT" + pad_left(str(i + 1), 5) + pad_left(str(i + 2), 5) + "\n";
+        i += 1;
+    }
+    s = s + "END\n";
+    return s;
+}
+
 host fn main() -> i64 {
     let cfg = read_file("export_job.txt");
     let lines = split(cfg, "\n");
@@ -230,15 +279,81 @@ host fn main() -> i64 {
     var certp = "certs/trp_cage.cert.json";
     var folded = "docs/trp_cage_folded.pdb";
     var rewound = "docs/trp_cage_rewound.pdb";
+    var mode = "lattice";
+    var normp = "";
+    var source = "unknown";
     if len(lines) > 0 { runp = lines[0]; }
     if len(lines) > 1 { fastap = lines[1]; }
     if len(lines) > 2 { certp = lines[2]; }
     if len(lines) > 3 { folded = lines[3]; }
     if len(lines) > 4 { rewound = lines[4]; }
+    if len(lines) > 5 { mode = trim_str(lines[5]); }
+    if len(lines) > 6 { normp = trim_str(lines[6]); }
+    if len(lines) > 7 { source = trim_str(lines[7]); }
 
     let run = read_file(runp);
-    let seq = read_seq(fastap);
     let cert_sha = sha256(read_file(certp));
+
+    if mode == "offlattice" {
+        let seq = str_after(run, "sequence");
+        let steps = num_after(run, "steps");
+        let e0 = num_after(run, "energy_start");
+        let e1 = num_after(run, "energy_end");
+        let fc = collect(run, "folded_coord");
+        let rc = collect(run, "rewound_coord");
+        let ic = collect(read_file(normp), "coord");
+        if fc.n != rc.n || fc.n != ic.n || len(seq) != fc.n || fc.n < 2 {
+            print("coordinate_count_mismatch", fc.n, rc.n, ic.n, len(seq));
+            print("result invalid");
+            return 1;
+        }
+        var ok = 1;
+        var i = 0;
+        while i < ic.n {
+            if rc.xs[i] != ic.xs[i] { ok = 0; }
+            if rc.ys[i] != ic.ys[i] { ok = 0; }
+            if rc.zs[i] != ic.zs[i] { ok = 0; }
+            i += 1;
+        }
+        var moved = 0;
+        i = 0;
+        while i < ic.n {
+            if fc.xs[i] != ic.xs[i] || fc.ys[i] != ic.ys[i] || fc.zs[i] != ic.zs[i] {
+                moved += 1;
+            }
+            i += 1;
+        }
+        let ft = pdb_text_off("folded off-lattice conformation", seq, fc, e1, steps, cert_sha, source);
+        let rt = pdb_text_off("rewound input structure", seq, rc, e0, steps, cert_sha, source);
+        write_file(folded, ft);
+        write_file(rewound, rt);
+        print("folded " + folded);
+        print("rewound " + rewound);
+        print("atoms", fc.n);
+        print("steps", steps);
+        print("energy_start", e0);
+        print("energy_end", e1);
+        print("moved_atoms", moved);
+        if ok == 1 {
+            print("rewound_matches input_structure");
+        } else {
+            print("rewound_mismatch");
+        }
+        if moved > 0 {
+            print("folded_moved from the input structure");
+        } else {
+            print("folded_static");
+        }
+        if ok == 1 && moved > 0 {
+            print("result ok");
+            return 0;
+        }
+        print("result invalid");
+        return 1;
+    }
+
+    let seq = read_seq(fastap);
+
     let energy = num_after(run, "best_energy");
     let steps = num_after(run, "steps");
     let fc = collect(run, "best_coord");

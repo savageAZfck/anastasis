@@ -378,7 +378,39 @@ extended `(i·3.8, 0, 0)` chain. ✅
 `tools/export_pdb.cy`, `tools/tape_host.cy`, `src/trp_cage.cy`,
 `certs/trp_cage.cert.json`, `certs/trp_cage.enc.json`,
 `tapes/trp_cage.tape`, `docs/trp_cage_{folded,rewound}.pdb`,
-`tests/prove9.sh` (82 checks).
+`tests/prove9.sh` (86 checks).
+
+### Phase 10 — Off-lattice protein MD (landed)
+
+- ✅ Experimental PDB ingestion (`tools/import_pdb.cy`): model 1, chain A,
+  C-alpha trace, exact milli-ångström quantization. Rejects a missing file,
+  an unknown residue, non-monotonic residues, a missing model, a short chain,
+  a missing chain, and invalid or mismatched FASTA, each non-zero.
+- ✅ Continuous force field (`tools/gen_offlattice.cy`): a harmonic elastic
+  network with 19 bonds, 18 1-3 restraints, 17 1-4 restraints, and 33
+  HP/MJ-weighted contacts. Every force is linear in the positions, so the
+  half kick inverts by subtraction.
+- ✅ Exact velocity Verlet in integer fixed point: half kick → drift → half
+  kick, `dt` folded into the shifts. No float, `sqrt`, division, multiplier,
+  clamp, or checkpoint in `rev host fn step`.
+- ✅ The rewound structure is the input PDB coordinate-for-coordinate; the
+  folded structure moves all 20 atoms and lowers the energy 7,675 → 5,564.
+- ✅ `revcheck` reports `max|Δ| 0.000000`; `rev_emit` lowers to
+  **20,768,432 gates with 0 garbage bits** and 0 J at 300 K; `certify
+  --check` holds all fifteen claims; `tapes/offlattice.tape` verifies
+  offline and rejects three tamperings.
+- ✅ CLI `import-pdb` and `export-offlattice`; `docs/offlattice_{folded,
+  rewound}.pdb` bind the certificate by SHA-256.
+
+**Accept:** `anastasis import-pdb examples/pdb/1L2Y.pdb --out
+src/offlattice.cy` reproduces the committed model byte-for-byte from the
+committed normalized input, and `make prove10` is green. ✅
+
+**Landed:** `examples/pdb/1L2Y.pdb`, `examples/offlattice_1l2y.input`,
+`tools/import_pdb.cy`, `tools/gen_offlattice.cy`, `src/offlattice.cy`,
+`tools/export_pdb.cy`, `tools/tape_offlattice.cy`,
+`certs/offlattice.cert.json`, `tapes/offlattice.tape`,
+`docs/offlattice_{folded,rewound}.pdb`, `tests/prove10.sh`.
 
 ---
 
@@ -490,7 +522,9 @@ true today.
 Scope is the phase boundary: Phase 1 is the smallest system that exercises
 every rung; Phase 2 is 3D; Phase 3 is encrypted; Phase 4 is N-body;
 Phase 5 is continuous coarse-grained MD; Phase 6 is the tensor rung;
-Phase 9 ingests a real FASTA sequence and exports a PDB. The primitive
+Phase 9 ingests a real FASTA sequence and exports a PDB. Phase 10 removes
+the lattice and integrates an experimental structure in continuous exact
+fixed point. The primitive
 does not change — the system gets bigger.
 
 ---
@@ -517,4 +551,7 @@ does not change — the system gets bigger.
 8. ✅ Phase 7: 10⁶ lanes × 10⁵ steps, 4 MB live state, GPU forward, streaming digest.
 9. ✅ Phase 8: CLI, tape, offline verifier, paper, demo in 5 min 15 s.
 10. ✅ Phase 9: FASTA ingestion, PDB export, host tape, real Trp-cage
-    fold/unfold, 82 fail-closed checks.
+    fold/unfold, 86 fail-closed checks.
+11. ✅ Phase 10: off-lattice PDB ingestion, exact fixed-point velocity
+    Verlet, bit-exact rewind, rewound PDB match, host tape, zero-garbage
+    20.77 M-gate netlist, all checks green.

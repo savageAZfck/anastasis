@@ -2,8 +2,10 @@
 # anastasis — the product CLI.
 #
 #   anastasis import <file.fasta> --out <model.cy>   ingest FASTA -> reversible model
+#   anastasis import-pdb <file.pdb> --out <model.cy>  ingest PDB -> off-lattice model
 #   anastasis export --pdb <out.pdb>                 folded + rewound PDB structures
-#   anastasis seal-host                              bind the Trp-cage tape
+#   anastasis export-offlattice --pdb <out.pdb>      folded + rewound off-lattice PDB
+#   anastasis seal-host [offlattice]                 bind a host tape
 #   anastasis tape                                  regenerate tapes/cipher.tape
 #   anastasis verify [tape]                         re-derive a tape offline
 #   anastasis demo                                  fold, unfold, certify, verify — timed
@@ -18,7 +20,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
-VERSION="0.9.0"
+VERSION="0.10.0"
 TAPE_FORMAT="anastasis-tape/1"
 MODEL="src/cipher.cy"
 CERT="certs/cipher.cert.json"
@@ -27,6 +29,11 @@ TRP_MODEL="src/trp_cage.cy"
 TRP_CERT="certs/trp_cage.cert.json"
 TRP_TAPE="tapes/trp_cage.tape"
 TRP_FASTA="examples/trp_cage_1l2y.fasta"
+OFF_MODEL="src/offlattice.cy"
+OFF_CERT="certs/offlattice.cert.json"
+OFF_TAPE="tapes/offlattice.tape"
+OFF_INPUT="examples/offlattice_1l2y.input"
+OFF_PDB="examples/pdb/1L2Y.pdb"
 LANES="${LANES:-1000000}"
 STEPS="${STEPS:-10000}"
 THREADS="${THREADS:-8}"
@@ -61,6 +68,7 @@ cmd_version() {
   printf 'engine %s\n' "$COYOTE"
   printf 'model %s\n' "$MODEL"
   printf 'protein %s\n' "$TRP_MODEL"
+  printf 'offlattice %s\n' "$OFF_MODEL"
 }
 
 # --- Phase 9: real protein ingestion ---------------------------------------
@@ -135,8 +143,117 @@ cmd_export() {
   return 1
 }
 
+# --- Phase 10: off-lattice PDB ingestion -----------------------------------
+cmd_import_pdb() {
+  local pdb="" out="src/offlattice.cy" norm="" steps="2000" chain="" model="1" fasta=""
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --out)    out="$2";    shift 2 ;;
+      --input)  norm="$2";   shift 2 ;;
+      --steps)  steps="$2";  shift 2 ;;
+      --chain)  chain="$2";  shift 2 ;;
+      --model)  model="$2";  shift 2 ;;
+      --fasta)  fasta="$2";  shift 2 ;;
+      -*) printf 'anastasis import-pdb: unknown option %s\n' "$1" >&2; return 2 ;;
+      *)  pdb="$1"; shift ;;
+    esac
+  done
+  [ -n "$pdb" ] || { bad "import-pdb: missing PDB path"; return 2; }
+  [ -f "$pdb" ] || { bad "import-pdb: no such file: $pdb"; return 1; }
+  if [ -z "$norm" ]; then
+    norm="examples/offlattice_$(basename "$pdb" .pdb | tr '[:upper:]' '[:lower:]').input"
+  fi
+  mkdir -p "$(dirname "$out")" "$(dirname "$norm")"
+
+  step "1/2  parse $pdb (first model, C-alpha, exact milli-angstrom)"
+  printf '%s\n%s\n%s\n%s\n%s\n' "$pdb" "$norm" "$chain" "$model" "$fasta" > import_pdb_job.txt
+  local log; log="$(mktemp)"
+  "$COYOTE" run tools/import_pdb.cy --cpu > "$log" 2>/dev/null || true
+  rm -f import_pdb_job.txt
+  sed -e '/^parse done/d' -e '/^typeck done/d' \
+      -e '/^✓ organism/d' -e '/^  witness:/d' "$log" | grep -v '^coord ' | sed 's/^/  /'
+  if ! grep -q '^result ok' "$log"; then
+    bad "PDB ingestion failed for $pdb"
+    rm -f "$log"
+    return 1
+  fi
+  ok "wrote $norm"
+
+  step "2/2  emit the reversible model ($steps half-kick/drift/half-kick steps)"
+  printf '%s\n%s\n%s\n%s\n' "$norm" "$out" "$steps" "15" > gen_offlattice_job.txt
+  local glog; glog="$(mktemp)"
+  "$COYOTE" run tools/gen_offlattice.cy --cpu > "$glog" 2>/dev/null || true
+  rm -f gen_offlattice_job.txt
+  sed -e '/^parse done/d' -e '/^typeck done/d' \
+      -e '/^✓ organism/d' -e '/^  witness:/d' "$glog" | sed 's/^/  /'
+  rm -f "$log"
+  if grep -q '^result ok' "$glog" && [ -f "$out" ]; then
+    ok "wrote $out"
+    rm -f "$glog"
+    return 0
+  fi
+  bad "off-lattice emission failed"
+  rm -f "$glog"
+  return 1
+}
+
+# --- Phase 10: off-lattice PDB export --------------------------------------
+cmd_export_offlattice() {
+  local pdb="docs/offlattice_folded.pdb" model="src/offlattice.cy"
+  local cert="certs/offlattice.cert.json" norm="examples/offlattice_1l2y.input"
+  local source="1L2Y"
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --pdb)    pdb="$2";    shift 2 ;;
+      --model)  model="$2";  shift 2 ;;
+      --cert)   cert="$2";   shift 2 ;;
+      --input)  norm="$2";   shift 2 ;;
+      --source) source="$2"; shift 2 ;;
+      -*) printf 'anastasis export-offlattice: unknown option %s\n' "$1" >&2; return 2 ;;
+      *)  printf 'anastasis export-offlattice: unexpected argument %s\n' "$1" >&2; return 2 ;;
+    esac
+  done
+  local rew="${pdb/folded/rewound}"
+  if [ "$rew" = "$pdb" ]; then rew="docs/offlattice_rewound.pdb"; fi
+  mkdir -p "$(dirname "$pdb")" "$(dirname "$rew")"
+
+  step "1/2  run the off-lattice simulation ($model)"
+  "$COYOTE" run "$model" --cpu > run10.txt 2>/dev/null
+  grep -E '^(residues|steps|contacts|energy_start|energy_end|recovered) ' run10.txt | sed 's/^/  /'
+
+  step "2/2  write folded and rewound PDB, bound to the certificate"
+  printf '%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s\n' \
+    "run10.txt" "" "$cert" "$pdb" "$rew" "offlattice" "$norm" "$source" > export_job.txt
+  local log; log="$(mktemp)"
+  "$COYOTE" run tools/export_pdb.cy --cpu > "$log" 2>/dev/null || true
+  rm -f export_job.txt
+  sed -e '/^parse done/d' -e '/^typeck done/d' \
+      -e '/^✓ organism/d' -e '/^  witness:/d' "$log" | sed 's/^/  /'
+  if grep -q '^result ok' "$log" && [ -f "$pdb" ] && [ -f "$rew" ]; then
+    ok "wrote $pdb"
+    ok "wrote $rew"
+    rm -f "$log"
+    return 0
+  fi
+  bad "off-lattice PDB export failed"
+  rm -f "$log"
+  return 1
+}
+
 # --- Phase 9: host tape -----------------------------------------------------
 cmd_seal_host() {
+  local mode="${1:-trp}"
+  if [ "$mode" = "offlattice" ]; then
+    local model="src/offlattice.cy" cert="certs/offlattice.cert.json" tape="tapes/offlattice.tape"
+    if [ ! -f "$cert" ]; then bad "certificate missing: $cert"; return 1; fi
+    step "1/2  run the off-lattice simulation ($model)"
+    "$COYOTE" run "$model" --cpu > run10.txt 2>/dev/null
+    grep -E '^(residues|steps|contacts|energy_start|energy_end|recovered) ' run10.txt | sed 's/^/  /'
+    step "2/2  bind program + certificate + trajectory (Coyote)"
+    "$COYOTE" run tools/tape_offlattice.cy --cpu 2>/dev/null | sed 's/^/  /'
+    ok "wrote $tape"
+    return 0
+  fi
   if [ ! -f "$TRP_CERT" ]; then bad "certificate missing: $TRP_CERT"; return 1; fi
   step "1/2  run the reversible fold ($TRP_MODEL)"
   "$COYOTE" run "$TRP_MODEL" --cpu > run9.txt 2>/dev/null
@@ -359,8 +476,10 @@ usage() {
 
 case "${1:-}" in
   import) shift; cmd_import "$@" ;;
+  import-pdb) shift; cmd_import_pdb "$@" ;;
   export) shift; cmd_export "$@" ;;
-  seal-host) shift; cmd_seal_host ;;
+  export-offlattice) shift; cmd_export_offlattice "$@" ;;
+  seal-host) shift; cmd_seal_host "${1:-trp}" ;;
   tape) shift; cmd_tape "$@" ;;
   verify) shift; cmd_verify "$@" ;;
   demo) shift; cmd_demo ;;

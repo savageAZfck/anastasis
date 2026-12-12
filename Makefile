@@ -7,7 +7,9 @@ MODEL4  ?= src/nbody.cy
 MODEL5  ?= src/chain.cy
 MODEL6  ?= src/cipher.cy
 MODEL9  ?= src/trp_cage.cy
+MODEL10 ?= src/offlattice.cy
 TRP_FASTA ?= examples/trp_cage_1l2y.fasta
+PDB10 ?= examples/pdb/1L2Y.pdb
 
 # Phase 7 headline scale: 10^6 lanes × 10^4 steps, eight lanes-split threads.
 # (The acceptance run — 10^6 × 10^5 — is `make scale-full`.)
@@ -15,16 +17,18 @@ SCALE_LANES ?= 1000000
 SCALE_STEPS ?= 10000
 SCALE_THREADS ?= 8
 
-.PHONY: all prove prove3d prove4 prove5 prove6 prove7 prove8 prove9 \
+.PHONY: all prove prove3d prove4 prove5 prove6 prove7 prove8 prove9 prove10 \
         run run3d run4 run5 run6 run7 scale scale-full \
         tape verify-tape demo doctor \
         emit emit3d emit4 emit5 emit6 therm therm3d therm4 therm5 therm6 \
         cert cert3d cert4 cert5 cert6 verify verify3d verify4 verify5 verify6 \
         gen render import export seal-host verify-protein \
         gen9 run9 emit9 therm9 cert9 verify9 \
+        gen10 run10 emit10 therm10 cert10 verify10 import10 export10 seal10 \
+        verify-offlattice \
         clean
 
-all: prove prove3d prove4 prove5 prove6 prove7 prove8 prove9
+all: prove prove3d prove4 prove5 prove6 prove7 prove8 prove9 prove10
 
 prove:
 	COYOTE=$(COYOTE) ./tests/prove.sh
@@ -51,9 +55,24 @@ prove8:
 prove9:
 	COYOTE=$(COYOTE) ./tests/prove9.sh
 
+# Phase 10 — off-lattice continuous protein MD in exact Q-format.
+prove10:
+	COYOTE=$(COYOTE) ./tests/prove10.sh
+
 import:
 	./bin/anastasis import $(TRP_FASTA) --out $(MODEL9) \
 		--steps $(or $(STEPS9),100000) --seed 123456789
+
+import10:
+	./bin/anastasis import-pdb $(PDB10) --out $(MODEL10) \
+		--steps $(or $(STEPS10),2000)
+
+export10:
+	./bin/anastasis export-offlattice --pdb docs/offlattice_folded.pdb \
+		--input examples/offlattice_1l2y.input --source 1L2Y
+
+seal10:
+	./bin/anastasis seal-host offlattice
 
 export:
 	./bin/anastasis export --pdb docs/trp_cage_folded.pdb
@@ -168,6 +187,28 @@ cert9:
 
 verify9:
 	$(COYOTE) certify --check certs/trp_cage.cert.json
+
+# Phase 10 — the off-lattice continuous model.
+gen10:
+	./bin/anastasis import-pdb $(PDB10) --out $(MODEL10) --steps $(or $(STEPS10),2000)
+
+run10:
+	$(COYOTE) run $(MODEL10) --cpu > run10.txt
+
+emit10:
+	$(COYOTE) rev_emit $(MODEL10) -o netlists/offlattice.net.json
+
+therm10:
+	$(COYOTE) therm $(MODEL10)
+
+cert10:
+	$(COYOTE) certify $(MODEL10) -o certs/offlattice.cert.json
+
+verify10:
+	$(COYOTE) certify --check certs/offlattice.cert.json
+
+verify-offlattice:
+	./bin/anastasis verify tapes/offlattice.tape
 
 # Regenerate the model source with the Coyote generator.
 gen:
