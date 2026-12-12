@@ -72,6 +72,7 @@ demo wall time: 315s (5 min 15s)
 | 6 | `src/cipher.cy` | tensor `rev fn` coupling layer | 3 layers, 64 lanes, 10,000-step chain | 20,480 CNOT | 0 bits |
 | 7 | `src/trp_cage.cy` | real Trp-cage protein folded from FASTA | PDB export, bit-exact rewind | host tape | 0 bits |
 | 8 | `src/offlattice.cy` | off-lattice 1L2Y C-alpha MD, exact fixed point | energy descent, exact rewound PDB | 20,768,432 | 0 bits |
+| 9 | `src/offlattice_tensor.cy` | the same MD as packed tensors (safetensors params + flat tensor kernel) | tensor ≡ scalar core, `max|Δ|` 0, both rewind exact | 20,768,432 | 0 bits |
 
 Every row is certified by the same engine, in the same certificate shape,
 and re-derived offline by `certify --check`. Landauer floor: 0 J at 300 K
@@ -182,6 +183,21 @@ $ ./bin/anastasis verify tapes/offlattice.tape
 ✓ tape verified — program, certificate, and trajectory agree
 ```
 
+### The same force field as packed tensors
+
+`anastasis gen11` re-emits the identical 87-term force field in tensor
+layout and packs its parameters as I64 safetensors (the interchange
+format of the ANE stratum): `rest` [87×3], `pairs` [87×2], `types` [87],
+and `gains` [4] in `models/`. The tensor kernel (`force_t`, `step_t`,
+`unstep_t`) integrates a flat row-major state — `[pos(60) | vel(60)]` —
+by looping over the packed terms, while the scalar `rev host fn step`
+core remains the gate-lowerable form. The model proves the two layouts
+bitwise identical over 16 steps (`tensor_equiv_max_delta 0`), and both
+rewind exactly: the scalar core by compiler-derived `uncall`, the tensor
+kernel by recomputing each force from the positions it acts on. The
+safetensors payloads are decoded and summed back against the packed
+data file in the harness — shapes alone are never trusted.
+
 ---
 
 ## Scale
@@ -229,18 +245,20 @@ reversed gate list is the proof.
 
 ```console
 $ ./bin/anastasis version
-anastasis 0.10.0
+anastasis 0.11.0
 tape format anastasis-tape/1
 engine /Users/you/coyote-apple/target/release/coyote-apple
 model src/cipher.cy
 protein src/trp_cage.cy
 offlattice src/offlattice.cy
+tensor src/offlattice_tensor.cy
 ```
 
 | command | what it does |
 |---|---|
 | `anastasis import <fasta> --out <model.cy>` | validate a real FASTA and emit a reversible 3D model |
 | `anastasis import-pdb <pdb> --out <model.cy>` | ingest an experimental PDB and emit the off-lattice MD model |
+| `anastasis gen11` | emit the tensor model and pack its parameters as I64 safetensors |
 | `anastasis export --pdb <out.pdb>` | decode the walk into folded and rewound PDB structures |
 | `anastasis export-offlattice --pdb <out.pdb>` | write the folded and exact-rewound off-lattice PDB structures |
 | `anastasis tape` | re-emit the schedule, run it, and write `tapes/cipher.tape` in Coyote |
@@ -303,6 +321,7 @@ digest exits non-zero.
 | `tests/prove8.sh` | 21 | CLI, byte-identical tape, verifier, three tamper rejections, demo |
 | `tests/prove9.sh` | 86 | FASTA validation, byte-reproducible emission, exact rewind, PDB, host tape, two-word model, no Python |
 | `tests/prove10.sh` | 106 | PDB ingestion, exact quantization, integer-only kernel, off-lattice dynamics, rewound PDB match, host tape, no Python |
+| `tests/prove11.sh` | 89 | tensor params as safetensors (payload-verified), tensor≡scalar bitwise equivalence, exact double rewind, no Python |
 
 ```console
 $ COYOTE=$HOME/coyote-apple/target/release/coyote-apple make prove
@@ -313,6 +332,7 @@ $ COYOTE=$HOME/coyote-apple/target/release/coyote-apple make prove7
 $ COYOTE=$HOME/coyote-apple/target/release/coyote-apple make prove8
 $ COYOTE=$HOME/coyote-apple/target/release/coyote-apple make prove9
 $ COYOTE=$HOME/coyote-apple/target/release/coyote-apple make prove10
+$ COYOTE=$HOME/coyote-apple/target/release/coyote-apple make prove11
 ```
 
 ---

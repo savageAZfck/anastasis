@@ -8,6 +8,7 @@ MODEL5  ?= src/chain.cy
 MODEL6  ?= src/cipher.cy
 MODEL9  ?= src/trp_cage.cy
 MODEL10 ?= src/offlattice.cy
+MODEL11 ?= src/offlattice_tensor.cy
 TRP_FASTA ?= examples/trp_cage_1l2y.fasta
 PDB10 ?= examples/pdb/1L2Y.pdb
 
@@ -17,7 +18,7 @@ SCALE_LANES ?= 1000000
 SCALE_STEPS ?= 10000
 SCALE_THREADS ?= 8
 
-.PHONY: all prove prove3d prove4 prove5 prove6 prove7 prove8 prove9 prove10 \
+.PHONY: all prove prove3d prove4 prove5 prove6 prove7 prove8 prove9 prove10 prove11 \
         run run3d run4 run5 run6 run7 scale scale-full \
         tape verify-tape demo doctor \
         emit emit3d emit4 emit5 emit6 therm therm3d therm4 therm5 therm6 \
@@ -25,10 +26,11 @@ SCALE_THREADS ?= 8
         gen render import export seal-host verify-protein \
         gen9 run9 emit9 therm9 cert9 verify9 \
         gen10 run10 emit10 therm10 cert10 verify10 import10 export10 seal10 \
+        gen11 run11 emit11 therm11 cert11 verify11 \
         verify-offlattice \
         clean
 
-all: prove prove3d prove4 prove5 prove6 prove7 prove8 prove9 prove10
+all: prove prove3d prove4 prove5 prove6 prove7 prove8 prove9 prove10 prove11
 
 prove:
 	COYOTE=$(COYOTE) ./tests/prove.sh
@@ -58,6 +60,10 @@ prove9:
 # Phase 10 — off-lattice continuous protein MD in exact Q-format.
 prove10:
 	COYOTE=$(COYOTE) ./tests/prove10.sh
+
+# Phase 11 — tensor off-lattice MD: safetensors params + tensor kernel.
+prove11:
+	COYOTE=$(COYOTE) ./tests/prove11.sh
 
 import:
 	./bin/anastasis import $(TRP_FASTA) --out $(MODEL9) \
@@ -209,6 +215,26 @@ verify10:
 
 verify-offlattice:
 	./bin/anastasis verify tapes/offlattice.tape
+
+# Phase 11 — tensor form: packed safetensors parameters + tensor kernel
+# proven bitwise-identical to the scalar reversible core.
+gen11:
+	./bin/anastasis gen11
+
+run11:
+	$(COYOTE) run $(MODEL11) --cpu > run11.txt
+
+emit11:
+	$(COYOTE) rev_emit $(MODEL11) -o netlists/offlattice_tensor.net.json
+
+therm11:
+	$(COYOTE) therm $(MODEL11)
+
+cert11:
+	$(COYOTE) certify $(MODEL11) -o certs/offlattice_tensor.cert.json
+
+verify11:
+	$(COYOTE) certify --check certs/offlattice_tensor.cert.json
 
 # Regenerate the model source with the Coyote generator.
 gen:

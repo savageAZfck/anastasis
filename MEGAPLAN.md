@@ -412,6 +412,41 @@ committed normalized input, and `make prove10` is green. ✅
 `certs/offlattice.cert.json`, `tapes/offlattice.tape`,
 `docs/offlattice_{folded,rewound}.pdb`, `tests/prove10.sh`.
 
+### Phase 11 — Tensor form: packed parameters, tensor kernel (landed)
+
+- ✅ The same 87-term force field in tensor layout (`tools/
+  gen_offlattice_tensor.cy`): term tensors `rest/pairs/ttype/gains` are
+  emitted as flat `[i64]` parameter lists, packed into I64 safetensors
+  (`models/offlattice_*.safetensors`, shapes [87,3]/[87,2]/[87]/[4]) by a
+  pure POSIX-sh packer — no Python anywhere (Coyote `write_file` is UTF-8
+  text, so byte emission is mechanical `printf` work; every number comes
+  from the Coyote-generated data file).
+- ✅ Tensor kernel (`force_t`/`step_t`/`unstep_t`) integrates the flat
+  row-major state `[pos(60) | vel(60)]` term-by-term over the packed
+  tensors — the ANE-facing shape. Its exact inverse recomputes each force
+  from the positions it acts on (Bennett reconputation, zero storage).
+- ✅ The scalar `rev host fn step(Off)` core is regenerated from the same
+  packed terms and remains the gate-lowerable rung; `main` proves the two
+  layouts bitwise identical over 16 steps (`tensor_equiv_max_delta 0`)
+  and rewinds **both** exactly (`recovered 1`, `tensor_recovered 1`).
+- ✅ Safetensors payloads are verified value-for-value, not by shape:
+  engine `weights inspect`, exact header+payload sizes, and full-payload
+  little-endian decode sums against the data file (rest 171,186 · pairs
+  1,592 · types 151 · gains −6).
+- ✅ `revcheck` `max|Δ| 0.000000`; `rev_emit` **20,768,432 gates, 0
+  garbage**; `therm` 0 bits / 0 J; `certify --check` holds all fifteen
+  claims. CLI `anastasis gen11` regenerates model, data, and all four
+  safetensors byte-identically (89 fail-closed checks).
+
+**Accept:** `anastasis gen11` reproduces `src/offlattice_tensor.cy`,
+`examples/offlattice_tensor_data.txt`, and `models/*.safetensors`
+byte-for-byte, and `make prove11` is green. ✅
+
+**Landed:** `tools/gen_offlattice_tensor.cy`, `tools/gen_safetensors.sh`,
+`src/offlattice_tensor.cy`, `examples/offlattice_tensor_data.txt`,
+`models/offlattice_{rest,pairs,types,gains}.safetensors`,
+`certs/offlattice_tensor.cert.json`, `tests/prove11.sh`.
+
 ---
 
 ## 8. Metrics / definition of done
@@ -555,3 +590,6 @@ does not change — the system gets bigger.
 11. ✅ Phase 10: off-lattice PDB ingestion, exact fixed-point velocity
     Verlet, bit-exact rewind, rewound PDB match, host tape, zero-garbage
     20.77 M-gate netlist, all checks green.
+12. ✅ Phase 11: tensor form — packed I64 safetensors parameters, flat
+    tensor kernel proven bitwise-identical to the scalar reversible core,
+    exact double rewind, payload-verified packing, 89 checks green.

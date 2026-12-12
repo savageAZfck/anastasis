@@ -15,3 +15,5 @@ run10.txt
 import_pdb_job.txt
 gen_offlattice_job.txt
 netlists/offlattice.net.json
+run11.txt
+netlists/offlattice_tensor.net.json
