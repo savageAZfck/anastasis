@@ -34,9 +34,8 @@ export COYOTE
 export PATH="$(dirname "$COYOTE"):$HOME/.cargo/bin:$PATH"
 
 MIL_SPEC_DIR="${MIL_SPEC_DIR:-$HOME/mil_spec}"
-MILC="$MIL_SPEC_DIR/target/release/milc"
-if [ ! -x "$MILC" ]; then
-  echo "error: milc not found at $MILC. Set MIL_SPEC_DIR=/path/to/mil_spec" >&2
+if [ ! -d "$MIL_SPEC_DIR/crates/mil_infer" ]; then
+  echo "error: mil_infer not found under $MIL_SPEC_DIR. Set MIL_SPEC_DIR=/path/to/mil_spec" >&2
   exit 2
 fi
 
@@ -71,7 +70,7 @@ echo "engine: $COYOTE"
 
 # --- 1. tools typecheck / build ---------------------------------------------
 ok_if "tools/gen_offlattice_tensor.cy typechecks" "$COYOTE" check tools/gen_offlattice_tensor.cy
-ok_if "tools/gen_safetensors.sh parses under POSIX sh" sh -n tools/gen_safetensors.sh
+ok_if "the generator emits safetensors natively (write_safetensors_i64)" grep -qF "write_safetensors_i64" tools/gen_offlattice_tensor.cy
 ok_if "tools/tensor_ref12.cy typechecks" "$COYOTE" check tools/tensor_ref12.cy
 sed "s|@MIL_SPEC_DIR@|$MIL_SPEC_DIR|" tools/ane_build/Cargo.toml.in \
   > tools/ane_build/Cargo.toml
@@ -123,9 +122,10 @@ fi
 
 # --- 3. clean-root regeneration -------------------------------------------------
 cp examples/offlattice_1l2y12.input "$TMP/root/examples/"
-cp tools/gen_offlattice_tensor.cy tools/gen_safetensors.sh "$TMP/root/tools/"
+cp tools/gen_offlattice_tensor.cy "$TMP/root/tools/"
 printf '%s\n' "examples/offlattice_1l2y12.input" "src/offlattice_tensor12.cy" \
-  "examples/offlattice_tensor12_data.txt" > "$TMP/root/gen_offlattice_tensor_job.txt"
+  "examples/offlattice_tensor12_data.txt" "models/offlattice12_" \
+  > "$TMP/root/gen_offlattice_tensor_job.txt"
 if (cd "$TMP/root" && "$COYOTE" run tools/gen_offlattice_tensor.cy --cpu) >"$TMP/regen.log" 2>&1; then
   ok "the generator runs the 12-residue job in a clean root"
 else
@@ -134,12 +134,8 @@ else
 fi
 contains "the generator reports 46 packed terms" "total_terms 46" "$TMP/regen.log"
 contains "the generator reports 16 contacts" "contacts 16" "$TMP/regen.log"
-if (cd "$TMP/root" && sh tools/gen_safetensors.sh examples/offlattice_tensor12_data.txt offlattice12_ models) >"$TMP/pack.log" 2>&1; then
-  ok "the packer runs the 12-residue job in a clean root"
-else
-  bad "the packer failed on the 12-residue job"
-  tail -24 "$TMP/pack.log" >&2 || true
-fi
+ok_if "the generator emitted safetensors natively in the clean root" \
+  test -f "$TMP/root/models/offlattice12_rest.safetensors"
 if cmp -s "$MODEL" "$TMP/root/src/offlattice_tensor12.cy"; then
   ok "src/offlattice_tensor12.cy is byte-identical to the generator output"
 else
@@ -321,17 +317,16 @@ if [ "$n12" -eq 72 ]; then
 else
   bad "the 12-residue reference printed $n12 state lanes (expected 72)"
 fi
-if "$BUILDER" build "$DATA" "$TMP/pkg12.mlpackage" 1 >"$TMP/pkg12_build.log" 2>&1 \
-   && "$MILC" compile "$TMP/pkg12.mlpackage" -o "$TMP/pkg12_compiled" >"$TMP/pkg12_compile.log" 2>&1; then
-  ok "the 12-residue graph builds and compiles"
+if "$BUILDER" build "$DATA" "$TMP/hwx12" >"$TMP/pkg12_build.log" 2>&1; then
+  ok "the 12-residue HWX graphs build (direct ANE, no CoreML)"
 else
-  bad "the 12-residue graph failed to build or compile"
-  tail -14 "$TMP/pkg12_build.log" "$TMP/pkg12_compile.log" >&2 || true
+  bad "the 12-residue graph failed to build"
+  tail -14 "$TMP/pkg12_build.log" >&2 || true
 fi
-if "$BUILDER" run "$TMP/pkg12_compiled/pkg12.mlmodelc" cpu "$DATA" 16 1 >"$TMP/pkg12_run.log" 2>&1; then
-  ok "the compiled 12-residue graph executes 16 steps on cpu"
+if "$BUILDER" run "$TMP/hwx12" "$DATA" 16 1 >"$TMP/pkg12_run.log" 2>&1; then
+  ok "the 12-residue graphs execute 16 steps directly on the ANE"
 else
-  bad "the compiled 12-residue graph failed to execute"
+  bad "the 12-residue graph failed to execute"
   tail -14 "$TMP/pkg12_run.log" >&2 || true
 fi
 grep '^state ' "$TMP/pkg12_run.log" > "$TMP/pkg12_state.txt"

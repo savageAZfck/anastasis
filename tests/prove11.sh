@@ -66,7 +66,7 @@ echo "engine: $COYOTE"
 
 # --- 1. tools typecheck -----------------------------------------------------
 ok_if "tools/gen_offlattice_tensor.cy typechecks" "$COYOTE" check tools/gen_offlattice_tensor.cy
-ok_if "tools/gen_safetensors.sh parses under POSIX sh" sh -n tools/gen_safetensors.sh
+ok_if "the generator emits safetensors natively (write_safetensors_i64)" grep -qF "write_safetensors_i64" tools/gen_offlattice_tensor.cy
 
 # --- 2. CLI: version + gen11 is byte-idempotent ------------------------------
 if ./bin/anastasis version >"$TMP/version.log" 2>&1; then
@@ -102,9 +102,10 @@ fi
 
 # --- 3. regeneration in a clean root is byte-identical ------------------------
 cp examples/offlattice_1l2y.input "$TMP/root/examples/"
-cp tools/gen_offlattice_tensor.cy tools/gen_safetensors.sh "$TMP/root/tools/"
+cp tools/gen_offlattice_tensor.cy "$TMP/root/tools/"
 printf '%s\n' "examples/offlattice_1l2y.input" "src/offlattice_tensor.cy" \
-  "examples/offlattice_tensor_data.txt" > "$TMP/root/gen_offlattice_tensor_job.txt"
+  "examples/offlattice_tensor_data.txt" "models/offlattice_" \
+  > "$TMP/root/gen_offlattice_tensor_job.txt"
 if (cd "$TMP/root" && "$COYOTE" run tools/gen_offlattice_tensor.cy --cpu) >"$TMP/regen.log" 2>&1; then
   ok "the tensor generator runs in a clean root"
 else
@@ -113,12 +114,8 @@ else
 fi
 contains "the generator reports 87 packed terms" "total_terms 87" "$TMP/regen.log"
 contains "the generator reports 33 contacts" "contacts 33" "$TMP/regen.log"
-if (cd "$TMP/root" && sh tools/gen_safetensors.sh) >"$TMP/pack.log" 2>&1; then
-  ok "the safetensors packer runs in a clean root"
-else
-  bad "the safetensors packer failed in a clean root"
-  tail -24 "$TMP/pack.log" >&2 || true
-fi
+ok_if "the generator emitted safetensors natively in the clean root" \
+  test -f "$TMP/root/models/offlattice_rest.safetensors"
 if cmp -s "$MODEL" "$TMP/root/src/offlattice_tensor.cy"; then
   ok "src/offlattice_tensor.cy is byte-identical to the generator output"
 else
@@ -322,10 +319,10 @@ if grep -rIq --include='*.cy' --include='*.sh' --include='*.rs' --include='*.tom
 else
   ok "no external scientific library is imported"
 fi
-if grep -qF 'python3' tools/gen_safetensors.sh; then
-  bad "the safetensors packer invokes Python"
+if grep -qF 'write_safetensors_i64' tools/gen_offlattice_tensor.cy; then
+  ok "safetensors are emitted natively by coyote-apple (no shell packer, no Python)"
 else
-  ok "the safetensors packer is pure POSIX sh (no Python)"
+  bad "the generator does not emit safetensors natively"
 fi
 
 echo

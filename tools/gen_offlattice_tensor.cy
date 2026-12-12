@@ -644,14 +644,17 @@ host fn main() -> i64 {
     //   line 1: normalized input path
     //   line 2: emitted model path
     //   line 3: emitted tensor-data path
+    //   line 4: safetensors path prefix (e.g. "models/offlattice_")
     let job = read_file("gen_offlattice_tensor_job.txt");
     let jl = split(job, "\n");
     var inp = "";
     var out_model = "";
     var out_data = "";
+    var st_prefix = "";
     if len(jl) > 0 { inp = trim(jl[0]); }
     if len(jl) > 1 { out_model = trim(jl[1]); }
     if len(jl) > 2 { out_data = trim(jl[2]); }
+    if len(jl) > 3 { st_prefix = trim(jl[3]); }
     if len(inp) == 0 {
         print("missing_input");
         print("result invalid");
@@ -664,6 +667,11 @@ host fn main() -> i64 {
     }
     if len(out_data) == 0 {
         print("missing_data_output");
+        print("result invalid");
+        return 2;
+    }
+    if len(st_prefix) == 0 {
+        print("missing_safetensors_prefix");
         print("result invalid");
         return 2;
     }
@@ -862,6 +870,40 @@ host fn main() -> i64 {
     }
     write_file(out_data, data);
     print("wrote " + out_data);
+
+    // --- native safetensors emission (coyote-apple write_safetensors_i64) ------
+
+    var fpairs: [i64] = [];
+    var frest: [i64] = [];
+    var q = 0;
+    while q < nterms {
+        push(fpairs, ti[q]);
+        push(fpairs, tj[q]);
+        push(frest, trx[q]);
+        push(frest, try_[q]);
+        push(frest, trz[q]);
+        q += 1;
+    }
+    var shape_rest: [i64] = [];
+    push(shape_rest, nterms);
+    push(shape_rest, 3);
+    var shape_pairs: [i64] = [];
+    push(shape_pairs, nterms);
+    push(shape_pairs, 2);
+    var shape_types: [i64] = [];
+    push(shape_types, nterms);
+    var shape_gains: [i64] = [];
+    push(shape_gains, 4);
+    var fgains: [i64] = [];
+    push(fgains, -2);
+    push(fgains, -2);
+    push(fgains, -1);
+    push(fgains, -1);
+    write_safetensors_i64(st_prefix + "rest.safetensors", "rest", shape_rest, frest);
+    write_safetensors_i64(st_prefix + "pairs.safetensors", "pairs", shape_pairs, fpairs);
+    write_safetensors_i64(st_prefix + "types.safetensors", "types", shape_types, ttype);
+    write_safetensors_i64(st_prefix + "gains.safetensors", "gains", shape_gains, fgains);
+    print("wrote " + st_prefix + "rest/pairs/types/gains.safetensors");
     print("result ok");
     return 0;
 }

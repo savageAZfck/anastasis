@@ -4,8 +4,8 @@ version = "0.12.0"
 edition = "2021"
 
 [dependencies]
-mil_spec = { path = "@MIL_SPEC_DIR@" }
 mil_infer = { path = "@MIL_SPEC_DIR@/crates/mil_infer" }
+half = "2"
 
 [profile.release]
 opt-level = 2

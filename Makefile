@@ -29,7 +29,7 @@ SCALE_THREADS ?= 8
         gen9 run9 emit9 therm9 cert9 verify9 \
         gen10 run10 emit10 therm10 cert10 verify10 import10 export10 seal10 \
         gen11 run11 emit11 therm11 cert11 verify11 \
-        gen12 run12 plan12 build12 \
+        gen12 run12 build12 \
         gen13 run13 emit13 therm13 cert13 verify13 \
         enc14 \
         verify-offlattice \
@@ -268,15 +268,9 @@ build12:
 
 run12:
 	$(MAKE) build12
-	tools/ane_build/target/release/anastasis-ane-build build examples/offlattice_tensor_data.txt models/offlattice_step.mlpackage 1
-	rm -rf models/compiled
-	$(MIL_SPEC_DIR)/target/release/milc compile models/offlattice_step.mlpackage -o models/compiled
-	tools/ane_build/target/release/anastasis-ane-build run models/compiled/offlattice_step.mlmodelc ane examples/offlattice_tensor_data.txt 16 1 > run12.txt
+	tools/ane_build/target/release/anastasis-ane-build build examples/offlattice_tensor_data.txt models/hwx
+	tools/ane_build/target/release/anastasis-ane-build run models/hwx examples/offlattice_tensor_data.txt 16 1 > run12.txt
 	grep -E '^(state|max_abs_state|steps_done|batch) ' run12.txt | tail -4
-
-plan12:
-	$(MIL_SPEC_DIR)/target/release/milc plan models/compiled/offlattice_step.mlmodelc --units ane
-	$(MIL_SPEC_DIR)/target/release/milc plan models/compiled/offlattice_step.mlmodelc --units gpu
 
 # Phase 13 — generality: same generator, second structure (12 residues).
 gen13:

@@ -18,7 +18,8 @@ netlists/offlattice.net.json
 run11.txt
 netlists/offlattice_tensor.net.json
 run12.txt
-models/compiled/
+models/hwx/cache_a/
+models/hwx/cache_b/
 tools/ane_build/Cargo.toml
 tools/ane_build/Cargo.lock
 tools/ane_build/target/

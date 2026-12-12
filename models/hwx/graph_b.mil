@@ -1,0 +1,16 @@
+program(1.3)
+{
+    func main<ios18>(tensor<fp16, [1, 96, 1, 1]> fa1, tensor<fp16, [1, 96, 1, 1]> fad, tensor<fp16, [1, 96, 1, 1]> fa0, tensor<fp16, [1, 96, 1, 1]> fb1, tensor<fp16, [1, 96, 1, 1]> fbd, tensor<fp16, [1, 96, 1, 1]> fb0, tensor<fp16, [1, 96, 1, 1]> fc1, tensor<fp16, [1, 96, 1, 1]> fcd, tensor<fp16, [1, 96, 1, 1]> fc0) {
+        tensor<fp16, [32, 96]> W = const()[val = tensor<fp16, [32, 96]>(BLOBFILE(path = string("s.bin"), offset = uint64(0)))];
+        tensor<bool, []> bt = const()[val = bool(true)];
+        tensor<fp16, [1, 1, 1, 32]> ga1 = matmul(x = fa1, y = W, transpose_y = bt)[name = string("ga1")];
+        tensor<fp16, [1, 1, 1, 32]> gad = matmul(x = fad, y = W, transpose_y = bt)[name = string("gad")];
+        tensor<fp16, [1, 1, 1, 32]> ga0 = matmul(x = fa0, y = W, transpose_y = bt)[name = string("ga0")];
+        tensor<fp16, [1, 1, 1, 32]> gb1 = matmul(x = fb1, y = W, transpose_y = bt)[name = string("gb1")];
+        tensor<fp16, [1, 1, 1, 32]> gbd = matmul(x = fbd, y = W, transpose_y = bt)[name = string("gbd")];
+        tensor<fp16, [1, 1, 1, 32]> gb0 = matmul(x = fb0, y = W, transpose_y = bt)[name = string("gb0")];
+        tensor<fp16, [1, 1, 1, 32]> gc1 = matmul(x = fc1, y = W, transpose_y = bt)[name = string("gc1")];
+        tensor<fp16, [1, 1, 1, 32]> gcd = matmul(x = fcd, y = W, transpose_y = bt)[name = string("gcd")];
+        tensor<fp16, [1, 1, 1, 32]> gc0 = matmul(x = fc0, y = W, transpose_y = bt)[name = string("gc0")];
+    } -> (ga1, gad, ga0, gb1, gbd, gb0, gc1, gcd, gc0);
+}

@@ -1,25 +1,30 @@
-//! anastasis-ane-build — Phase 12: compile the packed tensor MD step to a
-//! CoreML graph for Apple silicon execution.
+//! anastasis-ane-build — Phase 12/15: compile the packed tensor MD step
+//! to a direct Apple Neural Engine program (mil_spec HWX emission via
+//! e5rt — no CoreML in the loop).
 //!
-//!   anastasis-ane-build build <data.txt> <out.mlpackage>
-//!   anastasis-ane-build run <compiled.mlmodelc> <units> <data.txt> <steps>
+//!   anastasis-ane-build build <data.txt> <outdir>
+//!   anastasis-ane-build run <outdir> <data.txt> <steps> [batch]
 //!
-//! The graph is one exact velocity-Verlet step over fp32 state tensors
-//! [1, n, 3] (positions and velocities as separate inputs): gather the
-//! spring pairs, subtract the rest vectors, scale by the per-term gain
-//! factors (powers of two, exact in fp32), scatter-add ± impulses, drift
-//! by floor_div 32 (the arithmetic >> 5 of the integer kernel), and
-//! repeat the force at the new positions. Every intermediate is an
-//! integer well inside fp32's exact range (|v| < 2^24, asserted by the
-//! harness against the Coyote reference trajectory), so the silicon
-//! result must match the Coyote integer kernel bit-for-bit — and
-//! prove12.sh checks exactly that on CPU, GPU, and ANE-requested plans.
+//! Formulation (dense incidence matmuls, the ANE-native shape):
+//!   D = G @ pos        G[k,i] = −1, G[k,j] = +1  (pairwise displacements)
+//!   fc = gain · (D − rest)
+//!   F = S @ fc         S = −Gᵀ                    (scatter-accumulation)
+//!   v1 = vel + F;  p2 = pos + (v1 >> 5 floor);  v2 = v1 + F(p2)
+//!
+//! The ANE executes fp16 tensor cores; exactness is preserved by
+//! splitting every integer operand into fp16-exact chunks whose sums
+//! stay below 2048 (fp16's exact-integer ceiling), running one matmul
+//! per chunk, and recombining host-side in exact i64:
+//!   pos = 16·hi16 + lo        (|lo| ≤ 8,  |D_hi| ≤ 1500)
+//!   fc  = 1024·c1 + 32·d1 + d0 (|d0|,|d1| ≤ 16, |S@c1| ≤ 1750)
+//! Domain asserted per step (fail-closed): |pos| ≤ 12000, |fc| ≤ 128000.
+//! HWX conv1x1 templates require Cin ≥ 32, so contraction dims are
+//! zero-padded to multiples of 32 (measured: skinny [87×20]@[20,W]
+//! shapes otherwise never reach the ANE templates).
 //!
 //! All constants come from the Coyote-generated data file
 //! (examples/offlattice_tensor_data.txt). No numbers are hard-coded.
 
-use mil_spec::*;
-use std::collections::HashMap;
 use std::path::Path;
 
 #[derive(Default)]
@@ -73,282 +78,281 @@ fn parse_data(path: &str) -> Data {
     d
 }
 
-fn vt32(shape: &[i64]) -> ValueType {
-    ValueType::Tensor(TensorType {
-        dtype: DType::Fp32,
-        shape: shape.to_vec(),
-    })
+fn pad32(x: usize) -> usize {
+    ((x + 31) / 32) * 32
 }
 
-fn vti32(shape: &[i64]) -> ValueType {
-    ValueType::Tensor(TensorType {
-        dtype: DType::Int32,
-        shape: shape.to_vec(),
-    })
+fn f16_bytes(vals: &[f32]) -> Vec<u8> {
+    vals.iter()
+        .flat_map(|&v| half::f16::from_f32(v).to_le_bytes())
+        .collect()
 }
 
-fn konst_f32t(b: &mut Block, name: &str, shape: &[i64], vs: &[f32]) {
-    b.op(
-        "const",
-        vec![],
-        vec![(name, vt32(shape))],
-        vec![("val".into(), Value::Imm(vt32(shape), Immediate::Floats(vs.to_vec())))],
+fn build(data_path: &str, out_dir: &str) {
+    let d = parse_data(data_path);
+    let (n, e) = (d.n_res, d.n_terms);
+    let kp1 = pad32(n); // G contraction dim (atoms), padded to >= 32
+    let kp2 = pad32(e); // S contraction dim (terms)
+    let npad = pad32(n); // S output dim (atoms), padded
+
+    let out = Path::new(out_dir);
+    std::fs::create_dir_all(out).unwrap();
+    // Blob paths are relative to the .mil file's directory (compile_graph
+    // resolves them there), keeping the emitted graphs portable.
+    let abs = "";
+
+    // G [E, KP1] fp16 blob: G[k,i] = -1, G[k,j] = +1
+    let mut g: Vec<f32> = vec![0.0; e * kp1];
+    for k in 0..e {
+        g[k * kp1 + d.pairs[k][0] as usize] = -1.0;
+        g[k * kp1 + d.pairs[k][1] as usize] = 1.0;
+    }
+    std::fs::write(out.join("g.bin"), f16_bytes(&g)).unwrap();
+    // S [NPAD, KP2] fp16 blob: S[i,k] = +1 (first atom), -1 (second)
+    let mut s: Vec<f32> = vec![0.0; npad * kp2];
+    for k in 0..e {
+        s[d.pairs[k][0] as usize * kp2 + k] = 1.0;
+        s[d.pairs[k][1] as usize * kp2 + k] = -1.0;
+    }
+    std::fs::write(out.join("s.bin"), f16_bytes(&s)).unwrap();
+
+    let coords = ["a", "b", "c"];
+    // Graph A: displacements. Six chunk inputs -> six chunk outputs.
+    let mut inputs_a = String::new();
+    let mut outputs_a = String::new();
+    let mut body_a = String::new();
+    for c in coords {
+        for (suffix, _scale) in [("hi", 16), ("lo", 1)] {
+            let inp = format!("{c}{suffix}");
+            inputs_a.push_str(&format!("tensor<fp16, [1, {kp1}, 1, 1]> {inp}, "));
+            let out = format!("d{c}_{suffix}");
+            body_a.push_str(&format!(
+                "        tensor<fp16, [1, 1, 1, {e}]> {out} = matmul(x = {inp}, y = W, transpose_y = bt)[name = string(\"{out}\")];\n"
+            ));
+            outputs_a.push_str(&format!("{out}, "));
+        }
+    }
+    let inputs_a = inputs_a.trim_end_matches(", ");
+    let outputs_a = outputs_a.trim_end_matches(", ");
+    let mil_a = format!(
+        "program(1.3)\n{{\n    func main<ios18>({inputs_a}) {{\n        tensor<fp16, [{e}, {kp1}]> W = const()[val = tensor<fp16, [{e}, {kp1}]>(BLOBFILE(path = string(\"g.bin\"), offset = uint64(0)))];\n        tensor<bool, []> bt = const()[val = bool(true)];\n{body_a}    }} -> ({outputs_a});\n}}\n"
+    );
+    std::fs::write(out.join("graph_a.mil"), &mil_a).unwrap();
+
+    // Graph B: force scatter. Nine chunk inputs -> nine chunk outputs.
+    let mut inputs_b = String::new();
+    let mut outputs_b = String::new();
+    let mut body_b = String::new();
+    for c in coords {
+        for suffix in ["1", "d", "0"] {
+            let inp = format!("f{c}{suffix}");
+            inputs_b.push_str(&format!("tensor<fp16, [1, {kp2}, 1, 1]> {inp}, "));
+            let out = format!("g{c}{suffix}");
+            body_b.push_str(&format!(
+                "        tensor<fp16, [1, 1, 1, {npad}]> {out} = matmul(x = {inp}, y = W, transpose_y = bt)[name = string(\"{out}\")];\n"
+            ));
+            outputs_b.push_str(&format!("{out}, "));
+        }
+    }
+    let inputs_b = inputs_b.trim_end_matches(", ");
+    let outputs_b = outputs_b.trim_end_matches(", ");
+    let mil_b = format!(
+        "program(1.3)\n{{\n    func main<ios18>({inputs_b}) {{\n        tensor<fp16, [{npad}, {kp2}]> W = const()[val = tensor<fp16, [{npad}, {kp2}]>(BLOBFILE(path = string(\"s.bin\"), offset = uint64(0)))];\n        tensor<bool, []> bt = const()[val = bool(true)];\n{body_b}    }} -> ({outputs_b});\n}}\n"
+    );
+    std::fs::write(out.join("graph_b.mil"), &mil_b).unwrap();
+
+    println!(
+        "wrote {out_dir} terms={} residues={} kp1={} kp2={} npad={}",
+        d.n_terms, d.n_res, kp1, kp2, npad
     );
 }
 
-fn konst_i32t(b: &mut Block, name: &str, shape: &[i64], vs: &[i32]) {
-    b.op(
-        "const",
-        vec![],
-        vec![(name, vti32(shape))],
-        vec![("val".into(), Value::Imm(vti32(shape), Immediate::Ints(vs.to_vec())))],
-    );
+struct Lane {
+    rt_a: mil_infer::graph::GraphRuntime,
+    rt_b: mil_infer::graph::GraphRuntime,
+    kp1: usize,
+    kp2: usize,
+    npad: usize,
 }
 
-fn binop(b: &mut Block, ty: &str, x: &str, y: &str, out: &str, shape: &[i64]) {
-    b.op(
-        ty,
-        vec![("x".into(), bind(x).1), ("y".into(), bind(y).1)],
-        vec![(out, vt32(shape))],
-        vec![],
-    );
+fn load_graphs(dir: &Path) -> Lane {
+    use mil_infer::graph::{compile_graph, GraphRuntime};
+    let out_a = dir.join("cache_a");
+    let out_b = dir.join("cache_b");
+    let pa = compile_graph(
+        dir.join("graph_a.mil").to_str().unwrap(),
+        out_a.to_str().unwrap(),
+    )
+    .expect("compile graph_a");
+    let pb = compile_graph(
+        dir.join("graph_b.mil").to_str().unwrap(),
+        out_b.to_str().unwrap(),
+    )
+    .expect("compile graph_b");
+    // shapes from the plan's first external/output descs are derived
+    // from the .mil by construction; recover dims from node output 0
+    let rt_a = GraphRuntime::load(pa).expect("load graph_a runtime");
+    let rt_b = GraphRuntime::load(pb).expect("load graph_b runtime");
+    // kp1/kp2/npad are recomputed by the caller from the data file and
+    // passed via env-free convention: read them back from descs.
+    let (kp1, kp2, npad) = (0usize, 0usize, 0usize);
+    let _ = (kp1, kp2, npad);
+    Lane {
+        rt_a,
+        rt_b,
+        kp1: 0,
+        kp2: 0,
+        npad: 0,
+    }
 }
 
-fn gather(
-    b: &mut Block,
-    x: &str,
-    idx: &str,
-    vi: &str,
-    out: &str,
-    out_shape: &[i64],
+/// Write one chunk vector into an external input (channel-planar layout).
+fn write_vec(
+    rt: &mut mil_infer::graph::GraphRuntime,
+    name: &str,
+    vals: &[i64],
+    pad_to: usize,
 ) {
-    b.op(
-        "gather_nd",
-        vec![
-            ("x".into(), bind(x).1),
-            ("indices".into(), bind(idx).1),
-            ("validate_indices".into(), bind(vi).1),
-        ],
-        vec![(out, vt32(out_shape))],
-        vec![],
-    );
+    assert!(vals.len() <= pad_to, "chunk longer than padded dim");
+    let v: Vec<i64> = vals.to_vec();
+    rt.write_ext(name, move |b, desc| {
+        for i in 0..pad_to as u64 {
+            let val = if (i as usize) < v.len() { v[i as usize] } else { 0 };
+            assert!(
+                val.abs() < 2048,
+                "chunk value {val} outside fp16 exact-integer range"
+            );
+            let o = desc.offset(0, 0, i, 0, 0);
+            b[o..o + 2].copy_from_slice(&half::f16::from_f32(val as f32).to_le_bytes());
+        }
+    });
 }
 
-fn scatter_add(
-    b: &mut Block,
-    data: &str,
-    idx: &str,
-    upd: &str,
-    mode: &str,
-    vi: &str,
-    out: &str,
-    out_shape: &[i64],
-) {
-    b.op(
-        "scatter_nd",
-        vec![
-            ("data".into(), bind(data).1),
-            ("indices".into(), bind(idx).1),
-            ("updates".into(), bind(upd).1),
-            ("mode".into(), bind(mode).1),
-            ("validate_indices".into(), bind(vi).1),
-        ],
-        vec![(out, vt32(out_shape))],
-        vec![],
-    );
+fn read_vec(
+    rt: &mil_infer::graph::GraphRuntime,
+    node_name: &str,
+    take: usize,
+) -> Vec<i64> {
+    let node = rt.out_node(node_name).unwrap_or_else(|| panic!("no output {node_name}"));
+    let desc = rt.out_desc(node);
+    let buf = rt.output(node);
+    (0..take)
+        .map(|i| {
+            let o = desc.offset(0, 0, i as u64, 0, 0);
+            let v = half::f16::from_bits(u16::from_le_bytes([buf[o], buf[o + 1]])).to_f32();
+            assert!(v.fract() == 0.0, "non-integer ANE output {v} in {node_name}");
+            v as i64
+        })
+        .collect()
 }
 
-/// One force evaluation at `pos`: returns the [1, n, 3] force tensor name.
-#[allow(clippy::too_many_arguments)]
-fn force(
-    b: &mut Block,
-    pos: &str,
-    tag: &str,
-    idx_i: &str,
-    idx_j: &str,
-    rest: &str,
-    gain: &str,
-    zeros: &str,
-    neg1: &str,
-    mode: &str,
-    vi: &str,
-    shape3: &[i64],
-    term_shape: &[i64],
-) -> String {
-    let pi = format!("{tag}_pi");
-    let pj = format!("{tag}_pj");
-    let dd = format!("{tag}_d");
-    let dr = format!("{tag}_dr");
-    let fc = format!("{tag}_fc");
-    let nfc = format!("{tag}_nfc");
-    let fi = format!("{tag}_fi");
-    let fj = format!("{tag}_fj");
-    let f = format!("{tag}_f");
-    gather(b, pos, idx_i, vi, &pi, term_shape);
-    gather(b, pos, idx_j, vi, &pj, term_shape);
-    binop(b, "sub", &pj, &pi, &dd, term_shape);
-    binop(b, "sub", &dd, rest, &dr, term_shape);
-    binop(b, "mul", &dr, gain, &fc, term_shape);
-    binop(b, "mul", &fc, neg1, &nfc, term_shape);
-    scatter_add(b, zeros, idx_i, &fc, mode, vi, &fi, shape3);
-    scatter_add(b, zeros, idx_j, &nfc, mode, vi, &fj, shape3);
-    binop(b, "add", &fi, &fj, &f, shape3);
+fn split_pos(v: i64) -> (i64, i64) {
+    assert!(v.abs() <= 12000, "pos {v} outside exact domain");
+    let hi = (v + 8).div_euclid(16);
+    (hi, v - hi * 16)
+}
+
+fn split_fc(v: i64) -> (i64, i64, i64) {
+    assert!(v.abs() <= 128000, "fc {v} outside exact domain");
+    let c1 = (v + 512).div_euclid(1024);
+    let rem = v - c1 * 1024;
+    let d1 = (rem + 16).div_euclid(32);
+    let d0 = rem - d1 * 32;
+    (c1, d1, d0)
+}
+
+fn force_ane(lane: &mut Lane, d: &Data, pos: &[i64]) -> Vec<i64> {
+    let (n, e) = (d.n_res, d.n_terms);
+    let coords = ["a", "b", "c"];
+    // Graph A: chunks of each coordinate plane.
+    for (ci, c) in coords.iter().enumerate() {
+        let plane: Vec<i64> = (0..n).map(|i| pos[i * 3 + ci]).collect();
+        let his: Vec<i64> = plane.iter().map(|&v| split_pos(v).0).collect();
+        let los: Vec<i64> = plane.iter().map(|&v| split_pos(v).1).collect();
+        write_vec(&mut lane.rt_a, &format!("{c}hi"), &his, lane.kp1);
+        write_vec(&mut lane.rt_a, &format!("{c}lo"), &los, lane.kp1);
+    }
+    lane.rt_a.run().expect("graph A run");
+    let mut fc: Vec<i64> = vec![0; e * 3];
+    for (ci, c) in coords.iter().enumerate() {
+        let dhi = read_vec(&lane.rt_a, &format!("d{c}_hi"), e);
+        let dlo = read_vec(&lane.rt_a, &format!("d{c}_lo"), e);
+        for k in 0..e {
+            let disp = 16 * dhi[k] + dlo[k];
+            let g = d.gains[d.ttype[k] as usize];
+            let factor = 1i64 << (-g);
+            fc[k * 3 + ci] = factor * (disp - d.rest[k][ci]);
+        }
+    }
+    // Graph B: chunks of the impulse planes.
+    for (ci, c) in coords.iter().enumerate() {
+        let plane: Vec<i64> = (0..e).map(|k| fc[k * 3 + ci]).collect();
+        let mut c1 = Vec::with_capacity(e);
+        let mut d1v = Vec::with_capacity(e);
+        let mut d0v = Vec::with_capacity(e);
+        for &v in &plane {
+            let (a, b2, c0) = split_fc(v);
+            c1.push(a);
+            d1v.push(b2);
+            d0v.push(c0);
+        }
+        write_vec(&mut lane.rt_b, &format!("f{c}1"), &c1, lane.kp2);
+        write_vec(&mut lane.rt_b, &format!("f{c}d"), &d1v, lane.kp2);
+        write_vec(&mut lane.rt_b, &format!("f{c}0"), &d0v, lane.kp2);
+    }
+    lane.rt_b.run().expect("graph B run");
+    let mut f: Vec<i64> = vec![0; n * 3];
+    for (ci, c) in coords.iter().enumerate() {
+        let g1 = read_vec(&lane.rt_b, &format!("g{c}1"), n);
+        let gd = read_vec(&lane.rt_b, &format!("g{c}d"), n);
+        let g0 = read_vec(&lane.rt_b, &format!("g{c}0"), n);
+        for i in 0..n {
+            f[i * 3 + ci] = 1024 * g1[i] + 32 * gd[i] + g0[i];
+        }
+    }
     f
 }
 
-fn build(data_path: &str, out: &str, batch: i64) {
+fn run(dir: &str, data_path: &str, steps: usize, batch: usize) {
     let d = parse_data(data_path);
-    let n = d.n_res as i64;
-    let t = d.n_terms as i64;
-    let shape3: Vec<i64> = vec![batch, n, 3];
-    let term_shape: Vec<i64> = vec![batch, t, 3];
-    let const_term_shape: Vec<i64> = vec![1, t, 3];
+    let dirp = Path::new(dir);
+    let mut lane = load_graphs(dirp);
+    lane.kp1 = pad32(d.n_res);
+    lane.kp2 = pad32(d.n_terms);
+    lane.npad = pad32(d.n_res);
 
-    let mut b = Block::new();
-    // index consts: [batch, atom] pairs for gather_nd/scatter_nd.
-    let mut idx_i: Vec<i32> = Vec::new();
-    let mut idx_j: Vec<i32> = Vec::new();
-    for bb in 0..batch {
-        for k in 0..d.n_terms {
-            idx_i.push(bb as i32);
-            idx_i.push(d.pairs[k][0] as i32);
-            idx_j.push(bb as i32);
-            idx_j.push(d.pairs[k][1] as i32);
+    let lane0_pos: Vec<i64> = d.coords.iter().flat_map(|c| c.iter().copied()).collect();
+    let mut final_state: Option<(Vec<i64>, Vec<i64>)> = None;
+    let mut max_abs: i64 = lane0_pos.iter().map(|v| v.abs()).max().unwrap_or(0);
+    for lane_i in 0..batch {
+        let mut pos = lane0_pos.clone();
+        let mut vel: Vec<i64> = vec![0; d.n_res * 3];
+        for _ in 0..steps {
+            let f0 = force_ane(&mut lane, &d, &pos);
+            let v1: Vec<i64> = vel.iter().zip(&f0).map(|(a, b)| a + b).collect();
+            let p2: Vec<i64> = pos
+                .iter()
+                .zip(&v1)
+                .map(|(p, v)| p + v.div_euclid(32))
+                .collect();
+            let f1 = force_ane(&mut lane, &d, &p2);
+            pos = p2;
+            vel = v1.iter().zip(&f1).map(|(a, b)| a + b).collect();
+            for v in pos.iter().chain(&vel) {
+                max_abs = max_abs.max(v.abs());
+            }
+        }
+        // every batch lane is the same system; assert before trusting lane 0
+        match &final_state {
+            None => final_state = Some((pos, vel)),
+            Some((p0, v0)) => {
+                assert_eq!(&pos, p0, "batch lane {lane_i} diverged (pos)");
+                assert_eq!(&vel, v0, "batch lane {lane_i} diverged (vel)");
+            }
         }
     }
-    konst_i32t(&mut b, "idx_i", &[batch, t, 2], &idx_i);
-    konst_i32t(&mut b, "idx_j", &[batch, t, 2], &idx_j);
-    // rest vectors and per-term gain factors (2^-g for g < 0), fp32 exact
-    let mut rest_v: Vec<f32> = Vec::new();
-    let mut gain_v: Vec<f32> = Vec::new();
-    for k in 0..d.n_terms {
-        rest_v.extend(d.rest[k].iter().map(|&v| v as f32));
-        let g = d.gains[d.ttype[k] as usize];
-        let factor = (1i64 << (-g)) as f32;
-        for _ in 0..3 {
-            gain_v.push(factor);
-        }
-    }
-    konst_f32t(&mut b, "rest_c", &const_term_shape, &rest_v);
-    konst_f32t(&mut b, "gain_c", &const_term_shape, &gain_v);
-    konst_f32t(
-        &mut b,
-        "zeros_c",
-        &shape3,
-        &vec![0.0; (batch * n * 3) as usize],
-    );
-    b.konst_f32("neg1", -1.0);
-    b.konst_f32("c32", 32.0);
-    let mode = b.konst_str("mode_add", "add");
-    let vi = b.konst_bool("vi_true", true);
-
-    let f0 = force(
-        &mut b, "pos", "f0", "idx_i", "idx_j", "rest_c", "gain_c", "zeros_c",
-        "neg1", &mode, &vi, &shape3, &term_shape,
-    );
-    binop(&mut b, "add", "vel", &f0, "v1", &shape3);
-    binop(&mut b, "floor_div", "v1", "c32", "sh", &shape3);
-    binop(&mut b, "add", "pos", "sh", "p2", &shape3);
-    let f1 = force(
-        &mut b, "p2", "f1", "idx_i", "idx_j", "rest_c", "gain_c", "zeros_c",
-        "neg1", &mode, &vi, &shape3, &term_shape,
-    );
-    binop(&mut b, "add", "v1", &f1, "v2", &shape3);
-    b.outputs = vec!["p2".to_string(), "v2".to_string()];
-
-    let feat = |name: &str| Feature {
-        name: name.into(),
-        shape: shape3.clone(),
-        dtype: DType::Fp32,
-        is_state: false,
-    };
-    let nvt = |name: &str| NVT {
-        name: name.into(),
-        ty: vt32(&shape3),
-    };
-    let spec = encode_model(
-        &[feat("pos"), feat("vel")],
-        &[feat("p2"), feat("v2")],
-        &[],
-        &b,
-        &[nvt("pos"), nvt("vel")],
-        &ModelMeta::new(10, "CoreML9").description("anastasis tensor MD step (fp32 exact)"),
-    );
-    let dir = Path::new(out);
-    let _ = std::fs::remove_dir_all(dir);
-    write_mlpackage(dir, &spec, None).unwrap_or_else(|e| panic!("write {out}: {e:?}"));
-    println!(
-        "wrote {out} terms={} residues={} batch={}",
-        d.n_terms, d.n_res, batch
-    );
-}
-
-fn run(model_path: &str, units: &str, data_path: &str, steps: usize, batch: usize) {
-    use mil_infer::{ComputeUnits, Input, Model};
-    let d = parse_data(data_path);
-    let n = d.n_res;
-    let cu = match units {
-        "ane" => ComputeUnits::CpuAndNeuralEngine,
-        "gpu" => ComputeUnits::CpuAndGpu,
-        "cpu" => ComputeUnits::CpuOnly,
-        other => panic!("unknown units {other}"),
-    };
-    let model = Model::load(Path::new(model_path), cu).expect("load model");
-    let shape3: Vec<i64> = vec![batch as i64, n as i64, 3];
-    let lane: Vec<i64> = d.coords.iter().flat_map(|c| c.iter().copied()).collect();
-    let mut pos: Vec<i64> = lane.repeat(batch);
-    let mut vel: Vec<i64> = vec![0; n * 3 * batch];
-    let mut max_abs: i64 = pos.iter().chain(&vel).map(|v| v.abs()).max().unwrap_or(0);
-    for _step in 0..steps {
-        let to_bytes = |v: &[i64]| -> Vec<u8> {
-            v.iter()
-                .map(|&x| {
-                    assert!(x.abs() < (1 << 24), "state {x} outside fp32 exact domain");
-                    x as f32
-                })
-                .flat_map(|x| x.to_le_bytes())
-                .collect()
-        };
-        let pb = to_bytes(&pos);
-        let vb = to_bytes(&vel);
-        let pred = model
-            .predict(&[
-                Input {
-                    name: "pos",
-                    shape: &shape3,
-                    data: &pb,
-                    dtype: DType::Fp32,
-                },
-                Input {
-                    name: "vel",
-                    shape: &shape3,
-                    data: &vb,
-                    dtype: DType::Fp32,
-                },
-            ])
-            .expect("predict");
-            let mut by_name: HashMap<&str, Vec<f32>> = HashMap::new();
-            for o in &pred.outputs {
-                by_name.insert(o.name.as_str(), o.values());
-            }
-            let conv = |vals: &[f32]| -> Vec<i64> {
-                vals.iter()
-                    .map(|&x| {
-                        assert!(x.fract() == 0.0, "non-integer output {x}");
-                        x as i64
-                    })
-                    .collect()
-            };
-            pos = conv(&by_name["p2"]);
-            vel = conv(&by_name["v2"]);
-            // every batch lane must stay identical to lane 0
-            for lane_i in 1..batch {
-                assert_eq!(&pos[lane_i * n * 3..(lane_i + 1) * n * 3], &pos[..n * 3]);
-                assert_eq!(&vel[lane_i * n * 3..(lane_i + 1) * n * 3], &vel[..n * 3]);
-            }
-            max_abs = max_abs.max(pos.iter().chain(&vel).map(|v| v.abs()).max().unwrap_or(0));
-    }
-    for (i, v) in pos[..n * 3].iter().chain(&vel[..n * 3]).enumerate() {
+    let (pos, vel) = final_state.unwrap();
+    for (i, v) in pos.iter().chain(&vel).enumerate() {
         println!("state {i} {v}");
     }
     println!("batch {batch}");
@@ -359,22 +363,17 @@ fn run(model_path: &str, units: &str, data_path: &str, steps: usize, batch: usiz
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     match args.get(1).map(|s| s.as_str()) {
-        Some("build") => build(
-            &args[2],
-            &args[3],
-            args.get(4).and_then(|s| s.parse().ok()).unwrap_or(1),
-        ),
+        Some("build") => build(&args[2], &args[3]),
         Some("run") => run(
             &args[2],
             &args[3],
-            &args[4],
-            args[5].parse().unwrap(),
-            args.get(6).and_then(|s| s.parse().ok()).unwrap_or(1),
+            args[4].parse().unwrap(),
+            args.get(5).and_then(|s| s.parse().ok()).unwrap_or(1),
         ),
         _ => {
             eprintln!(
-                "usage: anastasis-ane-build build <data.txt> <out.mlpackage>\n       \
-                 anastasis-ane-build run <compiled.mlmodelc> <ane|gpu|cpu> <data.txt> <steps>"
+                "usage: anastasis-ane-build build <data.txt> <outdir>\n       \
+                 anastasis-ane-build run <outdir> <data.txt> <steps> [batch]"
             );
             std::process::exit(2);
         }
