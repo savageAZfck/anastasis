@@ -3,7 +3,7 @@
 **Author:** Adam Clark
 **Date:** December 2026
 **Version:** anastasis v0.15.1 (post-hardening), built on `coyote-apple`
-**Repositories:** `savageAZfck/anastasis` (public, MIT); engine profile `savageAZfck/coyote-apple` (public); reversible language extensions in the private `savageAZfck/coyote-rev` tree (see §11)
+**Repositories:** `savageAZfck/anastasis` (public, source-available proprietary); engine profile `savageAZfck/coyote-apple` (public, source-available proprietary); reversible language extensions in the private `savageAZfck/coyote-rev` tree (see §11)
 
 ---
 
