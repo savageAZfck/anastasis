@@ -13,6 +13,7 @@ MODEL13 ?= src/offlattice_tensor12.cy
 MODEL14 ?= src/offlattice_tensor.cy
 MODEL15 ?= src/offlattice_tensor_rev.cy
 MODEL16 ?= src/offlattice_tensor_rev12.cy
+MODEL18 ?= src/offlattice_tensor_step.cy
 TRP_FASTA ?= examples/trp_cage_1l2y.fasta
 PDB10 ?= examples/pdb/1L2Y.pdb
 
@@ -22,7 +23,7 @@ SCALE_LANES ?= 1000000
 SCALE_STEPS ?= 10000
 SCALE_THREADS ?= 8
 
-.PHONY: all prove prove3d prove4 prove5 prove6 prove7 prove8 prove9 prove10 prove11 prove12 prove13 prove14 prove15 prove16 prove17 \
+.PHONY: all prove prove3d prove4 prove5 prove6 prove7 prove8 prove9 prove10 prove11 prove12 prove13 prove14 prove15 prove16 prove17 prove18 \
         run run3d run4 run5 run6 run7 scale scale-full \
         tape verify-tape demo doctor \
         emit emit3d emit4 emit5 emit6 therm therm3d therm4 therm5 therm6 \
@@ -36,10 +37,11 @@ SCALE_THREADS ?= 8
         enc14 \
         gen15 run15 emit15 therm15 cert15 verify15 \
         gen16 run16 emit16 therm16 cert16 verify16 \
+        gen18 run18 emit18 therm18 cert18 verify18 \
         verify-offlattice \
         clean
 
-all: prove prove3d prove4 prove5 prove6 prove7 prove8 prove9 prove10 prove11 prove12 prove13 prove14 prove15 prove16 prove17
+all: prove prove3d prove4 prove5 prove6 prove7 prove8 prove9 prove10 prove11 prove12 prove13 prove14 prove15 prove16 prove17 prove18
 
 prove:
 	COYOTE=$(COYOTE) ./tests/prove.sh
@@ -99,6 +101,10 @@ prove16:
 # Phase 17 — one-command tensor pipeline + tensor_rev tape.
 prove17:
 	COYOTE=$(COYOTE) ./tests/prove17.sh
+
+# Phase 18 — composed-step i64 tensor rev kernel (one rev fn end to end).
+prove18:
+	COYOTE=$(COYOTE) ./tests/prove18.sh
 
 import:
 	./bin/anastasis import $(TRP_FASTA) --out $(MODEL9) \
@@ -351,6 +357,25 @@ cert16:
 
 verify16:
 	$(COYOTE) certify --check certs/offlattice_tensor_rev12.cert.json
+
+# Phase 18 — composed step: one rev host fn over tensor-field state.
+gen18:
+	./bin/anastasis gen18
+
+run18:
+	$(COYOTE) run $(MODEL18) --cpu > run18.txt
+
+emit18:
+	$(COYOTE) rev_emit $(MODEL18) -o netlists/offlattice_tensor_step.net.json
+
+therm18:
+	$(COYOTE) therm $(MODEL18)
+
+cert18:
+	$(COYOTE) certify $(MODEL18) -o certs/offlattice_tensor_step.cert.json
+
+verify18:
+	$(COYOTE) certify --check certs/offlattice_tensor_step.cert.json
 
 # Regenerate the model source with the Coyote generator.
 gen:

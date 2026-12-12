@@ -9,6 +9,7 @@
 #   anastasis enc14                                garble both tensor steps (encrypted reversible MD)
 #   anastasis gen15                                emit the i64 tensor rev kernel + its params
 #   anastasis gen16                                emit the 12-residue i64 tensor rev kernel
+#   anastasis gen18                                emit the composed-step i64 tensor rev kernel
 #   anastasis tensorize <input> <stem>             tensor + rev kernels + safetensors + HWX graphs
 #   anastasis export --pdb <out.pdb>                 folded + rewound PDB structures
 #   anastasis export-offlattice --pdb <out.pdb>      folded + rewound off-lattice PDB
@@ -27,7 +28,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
-VERSION="0.17.0"
+VERSION="0.18.0"
 TAPE_FORMAT="anastasis-tape/1"
 MODEL="src/cipher.cy"
 CERT="certs/cipher.cert.json"
@@ -45,6 +46,7 @@ TENSOR_MODEL="src/offlattice_tensor.cy"
 TENSOR12_MODEL="src/offlattice_tensor12.cy"
 TENSORREV_MODEL="src/offlattice_tensor_rev.cy"
 TENSORREV12_MODEL="src/offlattice_tensor_rev12.cy"
+TENSORSTEP_MODEL="src/offlattice_tensor_step.cy"
 LANES="${LANES:-1000000}"
 STEPS="${STEPS:-10000}"
 THREADS="${THREADS:-8}"
@@ -84,6 +86,7 @@ cmd_version() {
   printf 'tensor12 %s\n' "$TENSOR12_MODEL"
   printf 'tensor_rev %s\n' "$TENSORREV_MODEL"
   printf 'tensor_rev12 %s\n' "$TENSORREV12_MODEL"
+  printf 'tensor_step %s\n' "$TENSORSTEP_MODEL"
 }
 
 # --- Phase 9: real protein ingestion ---------------------------------------
@@ -329,6 +332,10 @@ cmd_tensorize() {
     "models/${stem}_rev_" > gen_offlattice_rev_job.txt
   "$COYOTE" run tools/gen_offlattice_rev.cy --cpu 2>/dev/null \
     | grep -E '^(total_terms|wrote|result)' | sed 's/^/  /'
+  printf '%s\n%s\n' "$input" "src/${stem}_tensor_step.cy" \
+    > gen_offlattice_step_job.txt
+  "$COYOTE" run tools/gen_offlattice_step.cy --cpu 2>/dev/null \
+    | grep -E '^(total_terms|wrote|result)' | sed 's/^/  /'
   if [ ! -x tools/ane_build/target/release/anastasis-ane-build ]; then
     local milspec="${MIL_SPEC_DIR:-$HOME/mil_spec}"
     export PATH="$HOME/.cargo/bin:$PATH"
@@ -338,6 +345,13 @@ cmd_tensorize() {
   tools/ane_build/target/release/anastasis-ane-build build \
     "examples/${stem}_tensor_data.txt" "models/${stem}_hwx" | sed 's/^/  /'
   ok "tensorized $stem (tensor + rev kernels, safetensors, HWX graphs)"
+}
+
+# --- Phase 18: composed-step i64 tensor rev kernel ------------------------------
+cmd_gen18() {
+  printf '%s\n' "examples/offlattice_1l2y.input" "src/offlattice_tensor_step.cy" \
+    > gen_offlattice_step_job.txt
+  "$COYOTE" run tools/gen_offlattice_step.cy --cpu
 }
 
 cmd_seal_host() {
@@ -593,6 +607,7 @@ case "${1:-}" in
   enc14) shift; cmd_enc14 "$@" ;;
   gen15) shift; cmd_gen15 "$@" ;;
   gen16) shift; cmd_gen16 "$@" ;;
+  gen18) shift; cmd_gen18 "$@" ;;
   tensorize) shift; cmd_tensorize "$@" ;;
   export) shift; cmd_export "$@" ;;
   export-offlattice) shift; cmd_export_offlattice "$@" ;;

@@ -25,6 +25,9 @@ tools/ane_build/Cargo.lock
 tools/ane_build/target/
 gen_offlattice_tensor_job.txt
 gen_offlattice_rev_job.txt
+gen_offlattice_step_job.txt
+run18.txt
+netlists/offlattice_tensor_step.net.json
 run15.txt
 netlists/offlattice_tensor_rev.net.json
 run16.txt
