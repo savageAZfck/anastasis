@@ -74,7 +74,7 @@ if ./bin/anastasis version >"$TMP/version.log" 2>&1; then
 else
   bad "anastasis version failed"
 fi
-contains "CLI is version 0.12.0" "anastasis 0.12.0" "$TMP/version.log"
+contains "CLI is version 0.13.0" "anastasis 0.13.0" "$TMP/version.log"
 contains "CLI exposes the tensor model" "src/offlattice_tensor.cy" "$TMP/version.log"
 
 for f in "$MODEL" "$DATA" models/offlattice_rest.safetensors \
@@ -103,6 +103,8 @@ fi
 # --- 3. regeneration in a clean root is byte-identical ------------------------
 cp examples/offlattice_1l2y.input "$TMP/root/examples/"
 cp tools/gen_offlattice_tensor.cy tools/gen_safetensors.sh "$TMP/root/tools/"
+printf '%s\n' "examples/offlattice_1l2y.input" "src/offlattice_tensor.cy" \
+  "examples/offlattice_tensor_data.txt" > "$TMP/root/gen_offlattice_tensor_job.txt"
 if (cd "$TMP/root" && "$COYOTE" run tools/gen_offlattice_tensor.cy --cpu) >"$TMP/regen.log" 2>&1; then
   ok "the tensor generator runs in a clean root"
 else

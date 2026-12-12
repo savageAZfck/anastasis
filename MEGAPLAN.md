@@ -482,6 +482,37 @@ unit requests, and `make prove12` is green. ✅
 `tools/tensor_ref.cy`, `models/offlattice_step.mlpackage`,
 `tests/prove12.sh`.
 
+### Phase 13 — Generality: a second structure through the same pipeline (landed)
+
+- ✅ The tensor generator is `n`-generic via the Phase-10 job-file
+  pattern (`gen_offlattice_tensor_job.txt`: input, model out, data out;
+  missing fields fail closed). `anastasis gen13` runs it on a second
+  real structure — 1L2Y residues 1–12 (`examples/pdb/1L2Y_12.pdb`,
+  imported through the same fail-closed `import-pdb`) — emitting
+  `src/offlattice_tensor12.cy` (46 terms: 11 bonds · 10 angles ·
+  9 dihedrals · 16 contacts) and payload-verified
+  `models/offlattice12_*.safetensors` through the generalized packer
+  (path/prefix arguments, POSIX-sh byte emission unchanged).
+- ✅ The full Phase 11 stack re-proves at n = 12: tensor ≡ scalar core
+  (`tensor_equiv_max_delta 0`), exact double rewind, integer-only
+  kernel scan, `revcheck` `max|Δ| 0.000000`, **11,102,636 gates /
+  0 garbage**, `certify --check` all fifteen claims.
+- ✅ The Phase 12 silicon path follows the same data files: the graph
+  builder (unchanged, data-driven) compiles the 12-residue step and
+  reproduces `tools/tensor_ref12.cy`'s 72-lane trajectory bit-for-bit.
+- ✅ The 20-residue artifacts are byte-untouched by the 12-residue job
+  (pinned by SHA-256 in the harness). 94 fail-closed checks.
+
+**Accept:** `anastasis gen13` reproduces the 12-residue model, data,
+and safetensors byte-for-byte, `make prove13` is green, and
+`src/offlattice_tensor.cy` still hashes to its Phase 11 value. ✅
+
+**Landed:** `examples/pdb/1L2Y_12.pdb`, `examples/offlattice_1l2y12.input`,
+`src/offlattice_tensor12.cy`, `examples/offlattice_tensor12_data.txt`,
+`models/offlattice12_{rest,pairs,types,gains}.safetensors`,
+`tools/tensor_ref12.cy`, `certs/offlattice_tensor12.cert.json`,
+`tests/prove13.sh` (+ job-file generalization of the generator/packer).
+
 ---
 
 ## 8. Metrics / definition of done
@@ -632,3 +663,7 @@ does not change — the system gets bigger.
     graph, bit-exact vs the Coyote reference on cpu/gpu/ane requests
     including batch-256, compute plan measured and reported as-is,
     46 checks green.
+14. ✅ Phase 13: generality — the n-generic generator proves a second
+    real structure (12 residues) end to end: Coyote model, payload-
+    verified safetensors, gate netlist, certificate, silicon graph,
+    94 checks green, 20-residue artifacts pinned byte-identical.

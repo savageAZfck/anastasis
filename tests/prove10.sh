@@ -80,7 +80,7 @@ if ./bin/anastasis version >"$TMP/version.log" 2>&1; then
 else
   bad "anastasis version failed"
 fi
-contains "CLI is version 0.12.0" "anastasis 0.12.0" "$TMP/version.log"
+contains "CLI is version 0.13.0" "anastasis 0.13.0" "$TMP/version.log"
 contains "CLI exposes the off-lattice model" "src/offlattice.cy" "$TMP/version.log"
 
 # --- 3. the input is a real experimental structure ------------------------

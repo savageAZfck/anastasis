@@ -1,0 +1,19 @@
+anastasis-offlattice-input/1
+source examples/pdb/1L2Y_12.pdb
+chain A
+model 1
+residues 12
+scale_milli 1000
+seq NLYIQWLKDGGP
+coord 0 -8608 3135 -1618
+coord 1 -4923 4002 -2452
+coord 2 -3690 2738 981
+coord 3 -5857 -449 613
+coord 4 -4122 -1167 -2743
+coord 5 -716 -631 -993
+coord 6 -1641 -2932 1963
+coord 7 -3024 -5791 -269
+coord 8 466 -6016 -1905
+coord 9 2060 -6618 1593
+coord 10 2626 -2967 2723
+coord 11 6333 -2533 3806

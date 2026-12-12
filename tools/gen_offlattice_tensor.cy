@@ -1,11 +1,13 @@
 // tools/gen_offlattice_tensor.cy — Phase 11: emit the tensor off-lattice model.
 //
-//   bin/anastasis gen11
+//   bin/anastasis gen11        (20-residue 1L2Y tensor model)
+//   bin/anastasis gen13        (12-residue model — n-generic)
 //
-// Reads `examples/offlattice_1l2y.input` and emits:
-//
-//   src/offlattice_tensor.cy           — the tensor model (below)
-//   examples/offlattice_tensor_data.txt — packed term tensors for safetensors
+// Reads a job file (gen_offlattice_tensor_job.txt: input, model output,
+// data output) naming a normalized coordinate input such as
+// `examples/offlattice_1l2y.input`, and emits the tensor model plus the
+// packed term tensors for safetensors packing. The same generator
+// serves any residue count n >= 4.
 //
 // The emitted model carries the SAME force field as Phase 10 in two layouts:
 //
@@ -638,7 +640,34 @@ host fn body11(n: i64, seq: str, xs: [i64], ys: [i64], zs: [i64],
 // --- main ---------------------------------------------------------------------
 
 host fn main() -> i64 {
-    let cfg = read_file("examples/offlattice_1l2y.input");
+    // Job file (written by bin/anastasis gen11/gen13):
+    //   line 1: normalized input path
+    //   line 2: emitted model path
+    //   line 3: emitted tensor-data path
+    let job = read_file("gen_offlattice_tensor_job.txt");
+    let jl = split(job, "\n");
+    var inp = "";
+    var out_model = "";
+    var out_data = "";
+    if len(jl) > 0 { inp = trim(jl[0]); }
+    if len(jl) > 1 { out_model = trim(jl[1]); }
+    if len(jl) > 2 { out_data = trim(jl[2]); }
+    if len(inp) == 0 {
+        print("missing_input");
+        print("result invalid");
+        return 2;
+    }
+    if len(out_model) == 0 {
+        print("missing_output");
+        print("result invalid");
+        return 2;
+    }
+    if len(out_data) == 0 {
+        print("missing_data_output");
+        print("result invalid");
+        return 2;
+    }
+    let cfg = read_file(inp);
     let lines = split(cfg, "\n");
     var n = 0;
     var seq = "";
@@ -809,8 +838,8 @@ host fn main() -> i64 {
                        di, dj, drx, dry, drz,
                        ci, cj, crx, cry, crz,
                        ti, tj, trx, try_, trz, ttype, steps);
-    write_file("src/offlattice_tensor.cy", model);
-    print("wrote src/offlattice_tensor_model_bytes", len(model));
+    write_file(out_model, model);
+    print("wrote " + out_model + " bytes", len(model));
 
     // --- packed tensor data for safetensors -----------------------------------
 
@@ -831,8 +860,8 @@ host fn main() -> i64 {
         data = data + "coord " + str(i) + " " + str(xs[i]) + " " + str(ys[i]) + " " + str(zs[i]) + "\n";
         i += 1;
     }
-    write_file("examples/offlattice_tensor_data.txt", data);
-    print("wrote examples/offlattice_tensor_data.txt");
+    write_file(out_data, data);
+    print("wrote " + out_data);
     print("result ok");
     return 0;
 }

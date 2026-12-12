@@ -1,0 +1,154 @@
+n_terms 46
+n_residues 12
+seq NLYIQWLKDGGP
+rest 0 3612 850 -817
+pairs 0 0 1
+ttype 0 0
+rest 1 1213 -1244 3379
+pairs 1 1 2
+ttype 1 0
+rest 2 -2127 -3128 -361
+pairs 2 2 3
+ttype 2 0
+rest 3 1714 -709 -3316
+pairs 3 3 4
+ttype 3 0
+rest 4 3347 526 1720
+pairs 4 4 5
+ttype 4 0
+rest 5 -911 -2266 2911
+pairs 5 5 6
+ttype 5 0
+rest 6 -1354 -2799 -2185
+pairs 6 6 7
+ttype 6 0
+rest 7 3435 -221 -1610
+pairs 7 7 8
+ttype 7 0
+rest 8 1557 -588 3417
+pairs 8 8 9
+ttype 8 0
+rest 9 556 3591 1111
+pairs 9 9 10
+ttype 9 0
+rest 10 3624 424 1059
+pairs 10 10 11
+ttype 10 0
+rest 11 4918 -397 2599
+pairs 11 0 2
+ttype 11 1
+rest 12 -934 -4451 3065
+pairs 12 1 3
+ttype 12 1
+rest 13 -432 -3905 -3724
+pairs 13 2 4
+ttype 13 1
+rest 14 5141 -182 -1606
+pairs 14 3 5
+ttype 14 1
+rest 15 2481 -1765 4706
+pairs 15 4 6
+ttype 15 1
+rest 16 -2308 -5160 724
+pairs 16 5 7
+ttype 16 1
+rest 17 2107 -3084 -3868
+pairs 17 6 8
+ttype 17 1
+rest 18 5084 -827 1862
+pairs 18 7 9
+ttype 18 1
+rest 19 2160 3049 4628
+pairs 19 8 10
+ttype 19 1
+rest 20 4273 4085 2213
+pairs 20 9 11
+ttype 20 1
+rest 21 2751 -3584 2231
+pairs 21 0 3
+ttype 21 2
+rest 22 801 -5169 -291
+pairs 22 1 4
+ttype 22 2
+rest 23 2974 -3369 -1974
+pairs 23 2 5
+ttype 23 2
+rest 24 4216 -2483 1350
+pairs 24 3 6
+ttype 24 2
+rest 25 1098 -4624 2474
+pairs 25 4 7
+ttype 25 2
+rest 26 1182 -5385 -912
+pairs 26 5 8
+ttype 26 2
+rest 27 3701 -3686 -370
+pairs 27 6 9
+ttype 27 2
+rest 28 5650 2824 2992
+pairs 28 7 10
+ttype 28 2
+rest 29 5867 3483 5711
+pairs 29 8 11
+ttype 29 2
+rest 30 2640 -3440 2141
+pairs 30 0 3
+ttype 30 3
+rest 31 4306 -4129 -1080
+pairs 31 0 4
+ttype 31 3
+rest 32 768 -4962 -279
+pairs 32 1 4
+ttype 32 3
+rest 33 3702 -4077 1283
+pairs 33 1 5
+ttype 33 3
+rest 34 2617 -2964 -1737
+pairs 34 2 5
+ttype 34 3
+rest 35 1803 -4989 864
+pairs 35 2 6
+ttype 35 3
+rest 36 3710 -2185 1188
+pairs 36 3 6
+ttype 36 3
+rest 37 2719 -5128 -846
+pairs 37 3 7
+ttype 37 3
+rest 38 1054 -4439 2375
+pairs 38 4 7
+ttype 38 3
+rest 39 4404 -4655 804
+pairs 39 4 8
+ttype 39 3
+rest 40 1134 -5169 -875
+pairs 40 5 8
+ttype 40 3
+rest 41 2664 -5747 2482
+pairs 41 5 9
+ttype 41 3
+rest 42 3208 -2242 3567
+pairs 42 5 10
+ttype 42 3
+rest 43 3552 -3538 -355
+pairs 43 6 9
+ttype 43 3
+rest 44 4096 -33 729
+pairs 44 6 10
+ttype 44 3
+rest 45 5424 2711 2872
+pairs 45 7 10
+ttype 45 3
+gains -2 -2 -1 -1
+coord 0 -8608 3135 -1618
+coord 1 -4923 4002 -2452
+coord 2 -3690 2738 981
+coord 3 -5857 -449 613
+coord 4 -4122 -1167 -2743
+coord 5 -716 -631 -993
+coord 6 -1641 -2932 1963
+coord 7 -3024 -5791 -269
+coord 8 466 -6016 -1905
+coord 9 2060 -6618 1593
+coord 10 2626 -2967 2723
+coord 11 6333 -2533 3806

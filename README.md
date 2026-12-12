@@ -74,6 +74,7 @@ demo wall time: 315s (5 min 15s)
 | 8 | `src/offlattice.cy` | off-lattice 1L2Y C-alpha MD, exact fixed point | energy descent, exact rewound PDB | 20,768,432 | 0 bits |
 | 9 | `src/offlattice_tensor.cy` | the same MD as packed tensors (safetensors params + flat tensor kernel) | tensor ≡ scalar core, `max|Δ|` 0, both rewind exact | 20,768,432 | 0 bits |
 | 10 | `models/offlattice_step.mlpackage` | tensor step compiled to a CoreML graph for Apple silicon | 16-step trajectory ≡ Coyote reference on cpu/gpu/ane requests; batch-256 exact | 22 ops, plan-measured | exact |
+| 11 | `src/offlattice_tensor12.cy` | same tensor stack on a second structure (12 residues, `gen13`) | tensor ≡ scalar at n=12, silicon graph ≡ reference | 11,102,636 | 0 bits |
 
 Every row is certified by the same engine, in the same certificate shape,
 and re-derived offline by `certify --check`. Landauer floor: 0 J at 300 K
@@ -212,6 +213,14 @@ in one dispatch. The measured CoreML compute plan places this op mix
 on CPU at every batch size tried — reported as measured, not rounded
 into an accelerator claim.
 
+The generator is `n`-generic: `anastasis gen13` runs the identical
+Coyote generator, packer, and graph builder on a second real structure
+(1L2Y residues 1–12) and proves the whole stack again at n = 12 —
+46 packed terms (11 bonds · 10 angles · 9 dihedrals · 16 contacts),
+11,102,636 gates, payload-verified safetensors, and a compiled graph
+matching its Coyote reference bit-for-bit. Nothing about the pipeline
+is sized to 20.
+
 ---
 
 ## Scale
@@ -259,7 +268,7 @@ reversed gate list is the proof.
 
 ```console
 $ ./bin/anastasis version
-anastasis 0.12.0
+anastasis 0.13.0
 tape format anastasis-tape/1
 engine /Users/you/coyote-apple/target/release/coyote-apple
 model src/cipher.cy
@@ -274,6 +283,7 @@ tensor src/offlattice_tensor.cy
 | `anastasis import-pdb <pdb> --out <model.cy>` | ingest an experimental PDB and emit the off-lattice MD model |
 | `anastasis gen11` | emit the tensor model and pack its parameters as I64 safetensors |
 | `anastasis gen12` | compile the tensor step to a CoreML graph from the packed data |
+| `anastasis gen13` | emit the 12-residue tensor model and its safetensors (second structure) |
 | `anastasis export --pdb <out.pdb>` | decode the walk into folded and rewound PDB structures |
 | `anastasis export-offlattice --pdb <out.pdb>` | write the folded and exact-rewound off-lattice PDB structures |
 | `anastasis tape` | re-emit the schedule, run it, and write `tapes/cipher.tape` in Coyote |
@@ -338,6 +348,7 @@ digest exits non-zero.
 | `tests/prove10.sh` | 106 | PDB ingestion, exact quantization, integer-only kernel, off-lattice dynamics, rewound PDB match, host tape, no Python |
 | `tests/prove11.sh` | 89 | tensor params as safetensors (payload-verified), tensor≡scalar bitwise equivalence, exact double rewind, no Python |
 | `tests/prove12.sh` | 46 | CoreML graph compiled from packed data, bit-exact on cpu/gpu/ane requests, batch-256 exact, plan-measured placement, no Python |
+| `tests/prove13.sh` | 94 | second structure (12 residues) end to end: n-generic generator, payload-verified safetensors, gates, certificate, silicon graph, no Python |
 
 ```console
 $ COYOTE=$HOME/coyote-apple/target/release/coyote-apple make prove
@@ -350,6 +361,7 @@ $ COYOTE=$HOME/coyote-apple/target/release/coyote-apple make prove9
 $ COYOTE=$HOME/coyote-apple/target/release/coyote-apple make prove10
 $ COYOTE=$HOME/coyote-apple/target/release/coyote-apple make prove11
 $ COYOTE=$HOME/coyote-apple/target/release/coyote-apple make prove12
+$ COYOTE=$HOME/coyote-apple/target/release/coyote-apple make prove13
 ```
 
 ---

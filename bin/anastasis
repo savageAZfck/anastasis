@@ -5,6 +5,7 @@
 #   anastasis import-pdb <file.pdb> --out <model.cy>  ingest PDB -> off-lattice model
 #   anastasis gen11                                emit tensor model + safetensors params
 #   anastasis gen12                                compile the tensor step to a CoreML graph
+#   anastasis gen13                                emit the 12-residue tensor model + safetensors
 #   anastasis export --pdb <out.pdb>                 folded + rewound PDB structures
 #   anastasis export-offlattice --pdb <out.pdb>      folded + rewound off-lattice PDB
 #   anastasis seal-host [offlattice]                 bind a host tape
@@ -22,7 +23,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
-VERSION="0.12.0"
+VERSION="0.13.0"
 TAPE_FORMAT="anastasis-tape/1"
 MODEL="src/cipher.cy"
 CERT="certs/cipher.cert.json"
@@ -37,6 +38,7 @@ OFF_TAPE="tapes/offlattice.tape"
 OFF_INPUT="examples/offlattice_1l2y.input"
 OFF_PDB="examples/pdb/1L2Y.pdb"
 TENSOR_MODEL="src/offlattice_tensor.cy"
+TENSOR12_MODEL="src/offlattice_tensor12.cy"
 LANES="${LANES:-1000000}"
 STEPS="${STEPS:-10000}"
 THREADS="${THREADS:-8}"
@@ -73,6 +75,7 @@ cmd_version() {
   printf 'protein %s\n' "$TRP_MODEL"
   printf 'offlattice %s\n' "$OFF_MODEL"
   printf 'tensor %s\n' "$TENSOR_MODEL"
+  printf 'tensor12 %s\n' "$TENSOR12_MODEL"
 }
 
 # --- Phase 9: real protein ingestion ---------------------------------------
@@ -247,8 +250,18 @@ cmd_export_offlattice() {
 # --- Phase 9: host tape -----------------------------------------------------
 # --- Phase 11: tensor model + safetensors parameters ------------------------
 cmd_gen11() {
+  printf '%s\n' "examples/offlattice_1l2y.input" "src/offlattice_tensor.cy" \
+    "examples/offlattice_tensor_data.txt" > gen_offlattice_tensor_job.txt
   "$COYOTE" run tools/gen_offlattice_tensor.cy --cpu
   sh tools/gen_safetensors.sh
+}
+
+# --- Phase 13: second structure (12 residues) through the same generator -----
+cmd_gen13() {
+  printf '%s\n' "examples/offlattice_1l2y12.input" "src/offlattice_tensor12.cy" \
+    "examples/offlattice_tensor12_data.txt" > gen_offlattice_tensor_job.txt
+  "$COYOTE" run tools/gen_offlattice_tensor.cy --cpu
+  sh tools/gen_safetensors.sh examples/offlattice_tensor12_data.txt offlattice12_ models
 }
 
 # --- Phase 12: silicon-compiled tensor step -----------------------------------
@@ -503,6 +516,7 @@ case "${1:-}" in
   import-pdb) shift; cmd_import_pdb "$@" ;;
   gen11) shift; cmd_gen11 "$@" ;;
   gen12) shift; cmd_gen12 "$@" ;;
+  gen13) shift; cmd_gen13 "$@" ;;
   export) shift; cmd_export "$@" ;;
   export-offlattice) shift; cmd_export_offlattice "$@" ;;
   seal-host) shift; cmd_seal_host "${1:-trp}" ;;

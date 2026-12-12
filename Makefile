@@ -9,6 +9,7 @@ MODEL6  ?= src/cipher.cy
 MODEL9  ?= src/trp_cage.cy
 MODEL10 ?= src/offlattice.cy
 MODEL11 ?= src/offlattice_tensor.cy
+MODEL13 ?= src/offlattice_tensor12.cy
 TRP_FASTA ?= examples/trp_cage_1l2y.fasta
 PDB10 ?= examples/pdb/1L2Y.pdb
 
@@ -18,7 +19,7 @@ SCALE_LANES ?= 1000000
 SCALE_STEPS ?= 10000
 SCALE_THREADS ?= 8
 
-.PHONY: all prove prove3d prove4 prove5 prove6 prove7 prove8 prove9 prove10 prove11 prove12 \
+.PHONY: all prove prove3d prove4 prove5 prove6 prove7 prove8 prove9 prove10 prove11 prove12 prove13 \
         run run3d run4 run5 run6 run7 scale scale-full \
         tape verify-tape demo doctor \
         emit emit3d emit4 emit5 emit6 therm therm3d therm4 therm5 therm6 \
@@ -28,10 +29,11 @@ SCALE_THREADS ?= 8
         gen10 run10 emit10 therm10 cert10 verify10 import10 export10 seal10 \
         gen11 run11 emit11 therm11 cert11 verify11 \
         gen12 run12 plan12 build12 \
+        gen13 run13 emit13 therm13 cert13 verify13 \
         verify-offlattice \
         clean
 
-all: prove prove3d prove4 prove5 prove6 prove7 prove8 prove9 prove10 prove11 prove12
+all: prove prove3d prove4 prove5 prove6 prove7 prove8 prove9 prove10 prove11 prove12 prove13
 
 prove:
 	COYOTE=$(COYOTE) ./tests/prove.sh
@@ -69,6 +71,10 @@ prove11:
 # Phase 12 — the tensor step compiled to a CoreML graph for Apple silicon.
 prove12:
 	COYOTE=$(COYOTE) ./tests/prove12.sh
+
+# Phase 13 — second structure: the n-generic generator on 12 residues.
+prove13:
+	COYOTE=$(COYOTE) ./tests/prove13.sh
 
 import:
 	./bin/anastasis import $(TRP_FASTA) --out $(MODEL9) \
@@ -264,6 +270,25 @@ run12:
 plan12:
 	$(MIL_SPEC_DIR)/target/release/milc plan models/compiled/offlattice_step.mlmodelc --units ane
 	$(MIL_SPEC_DIR)/target/release/milc plan models/compiled/offlattice_step.mlmodelc --units gpu
+
+# Phase 13 — generality: same generator, second structure (12 residues).
+gen13:
+	./bin/anastasis gen13
+
+run13:
+	$(COYOTE) run $(MODEL13) --cpu > run13.txt
+
+emit13:
+	$(COYOTE) rev_emit $(MODEL13) -o netlists/offlattice_tensor12.net.json
+
+therm13:
+	$(COYOTE) therm $(MODEL13)
+
+cert13:
+	$(COYOTE) certify $(MODEL13) -o certs/offlattice_tensor12.cert.json
+
+verify13:
+	$(COYOTE) certify --check certs/offlattice_tensor12.cert.json
 
 # Regenerate the model source with the Coyote generator.
 gen:

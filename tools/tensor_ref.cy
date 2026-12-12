@@ -117,6 +117,15 @@ host fn main() -> i64 {
 
     let steps = 16;
     var max_abs = 0;
+    i = 0;
+    while i < 3 * n {
+        if pos[i] < 0 {
+            if 0 - pos[i] > max_abs { max_abs = 0 - pos[i]; }
+        } else {
+            if pos[i] > max_abs { max_abs = pos[i]; }
+        }
+        i += 1;
+    }
     var max_partial = 0;
     var t = 0;
     while t < steps {

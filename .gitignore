@@ -22,3 +22,6 @@ models/compiled/
 tools/ane_build/Cargo.toml
 tools/ane_build/Cargo.lock
 tools/ane_build/target/
+gen_offlattice_tensor_job.txt
+run13.txt
+netlists/offlattice_tensor12.net.json

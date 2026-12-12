@@ -21,8 +21,12 @@ set -eu
 ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
 cd "$ROOT"
 
-DATA="examples/offlattice_tensor_data.txt"
-OUT="models"
+# Arguments: $1 = data file (default: the 20-residue tensor data)
+#            $2 = file prefix  (default: offlattice_)
+#            $3 = output dir   (default: models)
+DATA="${1:-examples/offlattice_tensor_data.txt}"
+PREFIX="${2:-offlattice_}"
+OUT="${3:-models}"
 mkdir -p "$OUT"
 
 if [ ! -f "$DATA" ]; then
@@ -74,7 +78,7 @@ while read -r x y z; do
 done < "$TMP/rest.txt"
 _rest_bytes=$(( N_TERMS * 3 * 8 ))
 _rest_json="{\"__metadata__\":{\"format\":\"safetensors\"},\"rest\":{\"dtype\":\"I64\",\"shape\":[$N_TERMS,3],\"data_offsets\":[0,$_rest_bytes]}}"
-write_safetensors "$OUT/offlattice_rest.safetensors" "$_rest_json" "$TMP/rest.bin"
+write_safetensors "$OUT/${PREFIX}rest.safetensors" "$_rest_json" "$TMP/rest.bin"
 
 # --- pairs: I64 [N,2] ----------------------------------------------------------
 : > "$TMP/pairs.bin"
@@ -85,7 +89,7 @@ while read -r a b; do
 done < "$TMP/pairs.txt"
 _pairs_bytes=$(( N_TERMS * 2 * 8 ))
 _pairs_json="{\"__metadata__\":{\"format\":\"safetensors\"},\"pairs\":{\"dtype\":\"I64\",\"shape\":[$N_TERMS,2],\"data_offsets\":[0,$_pairs_bytes]}}"
-write_safetensors "$OUT/offlattice_pairs.safetensors" "$_pairs_json" "$TMP/pairs.bin"
+write_safetensors "$OUT/${PREFIX}pairs.safetensors" "$_pairs_json" "$TMP/pairs.bin"
 
 # --- types: I64 [N] ------------------------------------------------------------
 : > "$TMP/types.bin"
@@ -95,7 +99,7 @@ while read -r t; do
 done < "$TMP/types.txt"
 _types_bytes=$(( N_TERMS * 8 ))
 _types_json="{\"__metadata__\":{\"format\":\"safetensors\"},\"types\":{\"dtype\":\"I64\",\"shape\":[$N_TERMS],\"data_offsets\":[0,$_types_bytes]}}"
-write_safetensors "$OUT/offlattice_types.safetensors" "$_types_json" "$TMP/types.bin"
+write_safetensors "$OUT/${PREFIX}types.safetensors" "$_types_json" "$TMP/types.bin"
 
 # --- gains: I64 [4] ------------------------------------------------------------
 : > "$TMP/gains.bin"
@@ -104,9 +108,9 @@ while read -r g; do
     emit_i64 "$g" "$TMP/gains.bin"
 done < "$TMP/gains.txt"
 _gains_json='{"__metadata__":{"format":"safetensors"},"gains":{"dtype":"I64","shape":[4],"data_offsets":[0,32]}}'
-write_safetensors "$OUT/offlattice_gains.safetensors" "$_gains_json" "$TMP/gains.bin"
+write_safetensors "$OUT/${PREFIX}gains.safetensors" "$_gains_json" "$TMP/gains.bin"
 
-echo "wrote $OUT/offlattice_rest.safetensors"
-echo "wrote $OUT/offlattice_pairs.safetensors"
-echo "wrote $OUT/offlattice_types.safetensors"
-echo "wrote $OUT/offlattice_gains.safetensors"
+echo "wrote $OUT/${PREFIX}rest.safetensors"
+echo "wrote $OUT/${PREFIX}pairs.safetensors"
+echo "wrote $OUT/${PREFIX}types.safetensors"
+echo "wrote $OUT/${PREFIX}gains.safetensors"
