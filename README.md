@@ -27,6 +27,7 @@ protein src/trp_cage.cy
 offlattice src/offlattice.cy
 tensor src/offlattice_tensor.cy
 tensor12 src/offlattice_tensor12.cy
+tensor_rev src/offlattice_tensor_rev.cy
 ```
 
 ---
@@ -67,9 +68,10 @@ harnesses grep for all of these properties on every run.
 | `src/trp_cage.cy` | Trp-cage folded from a real FASTA sequence | best fold + exact rewind, PDB export bound by certificate hash |
 | `src/offlattice.cy` | off-lattice 1L2Y C-α MD in exact fixed point | energy 7,675 → 5,564 over 2,000 steps; rewound PDB ≡ input PDB · 20,768,432 gates, 0 garbage |
 | `src/offlattice_tensor.cy` | the same MD as packed tensors | safetensors params + flat tensor kernel ≡ scalar core bit-for-bit; both rewind exact |
-| `models/offlattice_step.mlpackage` | tensor step compiled to a native CoreML graph | 16-step trajectory ≡ Coyote reference on CPU, GPU-requested, and ANE-requested plans; batch-256 exact |
+| `models/hwx/graph_{a,b}.mil` | tensor step as dense incidence matmuls, executed directly on the ANE (HWX/e5rt — no CoreML anywhere) | 16-step trajectory ≡ Coyote reference bit-for-bit; batch-256 exact |
 | `src/offlattice_tensor12.cy` | second structure (12 residues) through the identical pipeline | 46 packed terms · 11,102,636 gates, 0 garbage · silicon graph ≡ reference |
 | `certs/offlattice_tensor.enc.json` | encrypted reversible MD (both structures) | faithful + inverse-label recovery in ciphertext space · 0 wrong-key collisions in 341,762,152 probes |
+| `src/offlattice_tensor_rev.cy` | first-class i64 tensor rev kernel (`rev fn` kick/drift over static `i64[20,3]` tensors) | trajectory ≡ independent reference; exact rewind via `uncall` · 14,652,740 gates, 0 garbage |
 
 ### Real structures in, exact trajectories out
 
@@ -115,21 +117,26 @@ tensor kernel integrates the flat state `[pos | vel]` term by term;
 the scalar reversible core remains the gate-lowerable form. The
 model itself proves the two layouts bitwise identical and rewinds
 both exactly — the tensor inverse recomputes each force from the
-positions it acts on, Bennett-style, storing nothing.
+positions it acts on, Bennett-style, storing nothing. The tensor
+form also exists as pure `rev fn`s over static `i64[20, 3]` tensors
+(`src/offlattice_tensor_rev.cy`): dense incidence matmul by frozen
+params, elementwise updates, floor-division drift — lowered directly
+to 14,652,740 zero-garbage gates with no scalar fallback.
 
-### Silicon-compiled, plan-measured
+### Direct on the Neural Engine
 
-The packed tensors compile to a native CoreML graph (mil_spec
-toolchain): gather pairs, subtract rests, power-of-two gain factors,
-scatter-add impulses, `floor_div` drift — the arithmetic shift of the
-integer kernel, in fp32. Every intermediate is an integer far inside
-fp32's exact range (largest partial force sum measured: 2,712 ≪ 2²⁴),
-so the compiled graph reproduces the Coyote trajectory bit-for-bit
-under CPU, GPU-requested, and ANE-requested plans — including a
-batch-256 graph running 256 independent systems in one dispatch, all
-lanes identical. The measured CoreML compute plan places this op mix
-100% on CPU at every batch size tried; that is reported as measured,
-not rounded into an accelerator claim.
+The packed tensors compile to dense incidence-matmul graphs
+(`models/hwx/`, built by `tools/ane_build` on the mil_spec HWX
+toolchain) that execute directly on the Apple Neural Engine via
+e5rt — no CoreML anywhere in the loop: `G @ pos` displacements and
+`S @ impulses` scatter as tensor-core matmuls (12 ops total, no
+gather/scatter), with contraction dims padded to the ANE ≥32
+template regime. Exactness is structural: operands are split into
+fp16-exact chunks (|chunk sums| < 2048, the fp16 exact-integer
+ceiling) and recombined host-side in exact i64, so the ANE
+trajectory reproduces the Coyote reference bit-for-bit — batch-1
+and batch-256 lanes alike (largest partial force sum measured at
+2,712 ≪ 2²⁴).
 
 ### Encrypted evaluation
 
@@ -194,9 +201,10 @@ unrepresentable instead of discouraged:
 | `anastasis import <fasta> --out <model.cy>` | validate a FASTA and emit a reversible 3D model |
 | `anastasis import-pdb <pdb> --out <model.cy>` | ingest an experimental PDB and emit the off-lattice MD model |
 | `anastasis gen11` | emit the 20-residue tensor model and pack its safetensors |
-| `anastasis gen12` | compile the tensor step to a CoreML graph from the packed data |
+| `anastasis gen12` | compile the tensor step to direct-ANE HWX graphs from the packed data |
 | `anastasis gen13` | emit the 12-residue tensor model and its safetensors |
 | `anastasis enc14` | garble both tensor steps (encrypted reversible MD) |
+| `anastasis gen15` | emit the i64 tensor rev kernel and its incidence params |
 | `anastasis export --pdb <out.pdb>` | folded + rewound PDB structures for the FASTA model |
 | `anastasis export-offlattice --pdb <out.pdb>` | folded + rewound PDB structures for the PDB model |
 | `anastasis seal-host [offlattice]` | simulate and bind a host tape in Coyote |
@@ -220,7 +228,7 @@ $ make prove        # lattice kernels, netlists, thermodynamics, tamper
 $ make prove9       # FASTA ingestion, tape, no-Python
 $ make prove10      # PDB → off-lattice MD, exact rewind, PDB match
 $ make prove11      # safetensors payloads, tensor≡scalar, double rewind
-$ make prove12      # CoreML graph ≡ Coyote reference, batch-256, plans
+$ make prove12      # direct-ANE HWX graphs ≡ Coyote reference, batch-256
 $ make prove13      # second structure end to end (n = 12)
 $ make prove14      # garbled circuits: faithful, inverse labels, wrong-key
 $ make prove15      # i64 tensor rev rung: direct gate lowering, zero garbage
@@ -240,9 +248,9 @@ PDB (106), tensor form (89), silicon graph (46), second structure
 src/          reversible models (Coyote): lattice, membrane, polymer,
               tensor cipher, Trp-cage, off-lattice, tensor forms
 tools/        Coyote generators/importers/exporters/tapes; the Rust
-              CoreML graph builder (ane_build, on mil_spec)
+              HWX graph builder (ane_build, on mil_spec)
 examples/     FASTA + PDB inputs, normalized inputs, tensor data
-models/       packed I64 safetensors + the CoreML step package
+models/       packed I64 safetensors + HWX graphs for direct ANE execution
 certs/        proof-carrying certificates (+ encrypted garblings)
 tapes/        offline-verifiable trajectory tapes
 netlists/     small gate netlists (large ones regenerate via make emit*)
@@ -256,8 +264,8 @@ MEGAPLAN.md   architecture, physics, metrics, full design record
 
 - `coyote-apple` engine binary (Coyote language + reversible
   profile): via `COYOTE=/path/to/coyote-apple` or on `PATH`.
-- macOS with CoreML for the silicon-graph harness (prove12/13);
-  everything else runs anywhere the engine runs.
+- macOS with a Neural Engine for the direct-ANE harness (prove12/13);
+  everything else runs anywhere the engine runs. (No CoreML anywhere.)
 - For the graph builder only: Rust (`cargo`) and a mil_spec checkout
   (`MIL_SPEC_DIR`, default `$HOME/mil_spec`).
 

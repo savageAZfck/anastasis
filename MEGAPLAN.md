@@ -447,7 +447,7 @@ byte-for-byte, and `make prove11` is green. ✅
 `models/offlattice_{rest,pairs,types,gains}.safetensors`,
 `certs/offlattice_tensor.cert.json`, `tests/prove11.sh`.
 
-### Phase 12 — Silicon compilation: the tensor step as a CoreML graph (landed)
+### Phase 12 — Silicon compilation: the tensor step as a CoreML graph (landed; superseded by Phase 15 — direct ANE, no CoreML)
 
 - ✅ The packed tensors compile to a native CoreML graph
   (`tools/ane_build`, Rust on the mil_spec toolchain; constants read from
