@@ -74,7 +74,7 @@ if ./bin/anastasis version >"$TMP/version.log" 2>&1; then
 else
   bad "anastasis version failed"
 fi
-contains "CLI is version 0.15.0" "anastasis 0.15.0" "$TMP/version.log"
+contains "CLI is version 0.15.1" "anastasis 0.15.1" "$TMP/version.log"
 contains "CLI exposes the tensor model" "src/offlattice_tensor.cy" "$TMP/version.log"
 
 for f in "$MODEL" "$DATA" models/offlattice_rest.safetensors \
@@ -133,6 +133,21 @@ for name in rest pairs types gains; do
     bad "models/offlattice_$name.safetensors does not match a fresh pack"
   fi
 done
+
+# garbage tokens must reject, never silently read as zero coordinates
+awk '/^coord/{c++; if(c==1){print "coord 0 abc 0 0"; next}} {print}' \
+  "$TMP/root/examples/offlattice_1l2y.input" > "$TMP/root/examples/garbage.input"
+printf '%s\n' "examples/garbage.input" "src/garbage_model.cy" \
+  "examples/garbage_data.txt" "models/garbage_" \
+  > "$TMP/root/gen_offlattice_tensor_job.txt"
+rm -f "$TMP/root/src/garbage_model.cy"
+(cd "$TMP/root" && "$COYOTE" run tools/gen_offlattice_tensor.cy --cpu) >"$TMP/garbage.log" 2>&1
+contains "the tensor generator rejects a garbage coordinate token" "bad_token" "$TMP/garbage.log"
+if [ -f "$TMP/root/src/garbage_model.cy" ]; then
+  bad "the tensor generator emitted a model from garbage input"
+else
+  ok "no model is emitted from garbage input"
+fi
 
 # --- 4. safetensors: engine inspection, sizes, payload values -----------------
 check_tensor() {

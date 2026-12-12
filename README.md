@@ -19,7 +19,7 @@ digests reproduce only from the exact program and certificate.
 
 ```console
 $ ./bin/anastasis version
-anastasis 0.15.0
+anastasis 0.15.1
 tape format anastasis-tape/1
 engine /Users/you/coyote-apple/target/release/coyote-apple
 model src/cipher.cy
@@ -235,10 +235,10 @@ $ make prove15      # i64 tensor rev rung: direct gate lowering, zero garbage
 $ make all          # everything, fail-closed (gate emission and garbling dominate)
 ```
 
-**698 checks, all green:** lattice (25 + 20 + 24), tensor
+**695 checks, all green:** lattice (25 + 20 + 24), tensor
 lowering (25), scale (23), CLI/tape (21), FASTA (86), off-lattice
-PDB (106), tensor form (89), silicon graph (46), second structure
-(94), encrypted MD (51), i64 tensor rung (88).
+PDB (108), tensor form (91), silicon graph (37), second structure
+(94), encrypted MD (51), i64 tensor rung (90).
 
 ---
 

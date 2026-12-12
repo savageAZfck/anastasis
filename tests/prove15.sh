@@ -91,7 +91,7 @@ if ./bin/anastasis version >"$TMP/version.log" 2>&1; then
 else
   bad "anastasis version failed"
 fi
-contains "CLI is version 0.15.0" "anastasis 0.15.0" "$TMP/version.log"
+contains "CLI is version 0.15.1" "anastasis 0.15.1" "$TMP/version.log"
 contains "CLI exposes the i64 rev kernel" "src/offlattice_tensor_rev.cy" "$TMP/version.log"
 
 for f in "$MODEL" ${REV_PREFIX}gmat.safetensors ${REV_PREFIX}smat.safetensors \
@@ -332,7 +332,20 @@ for claim in compiles differential_privacy encrypted_reversible gate_reversible 
   fi
 done
 
-# --- 10. no Python ------------------------------------------------------------------------
+# --- 10. generator rejects garbage tokens (no silent zero coordinates) ------------------
+awk '/^coord/{c++; if(c==1){print "coord 0 abc 0 0"; next}} {print}' \
+  examples/offlattice_1l2y.input > "$TMP/garbage.input"
+printf '%s\n' "$TMP/garbage.input" "$TMP/garbage_model.cy" "$TMP/garbage_" \
+  > gen_offlattice_rev_job.txt
+"$COYOTE" run tools/gen_offlattice_rev.cy --cpu >"$TMP/garbage.log" 2>&1
+contains "the rev generator rejects a garbage coordinate token" "bad_token" "$TMP/garbage.log"
+if [ -f "$TMP/garbage_model.cy" ]; then
+  bad "the rev generator emitted a model from garbage input"
+else
+  ok "no model is emitted from garbage input"
+fi
+
+# --- 11. no Python ------------------------------------------------------------------------
 if [ -z "$(git ls-files '*.py')" ]; then
   ok "the repository tracks no Python files"
 else

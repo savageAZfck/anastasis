@@ -61,6 +61,32 @@ host fn dig(c: str) -> i64 {
     return 0;
 }
 
+// A coordinate field is valid only as [sign] digits [. digits] with
+// at least one digit — garbage must reject, never silently read as 0.
+host fn coord_ok(s: str, lo: i64, hi: i64) -> i64 {
+    var a = lo;
+    while a < hi && slice_str(s, a, a + 1) == " " { a += 1; }
+    if a < hi {
+        let c = slice_str(s, a, a + 1);
+        if c == "-" || c == "+" { a += 1; }
+    }
+    var digits = 0;
+    var dots = 0;
+    while a < hi {
+        let c = slice_str(s, a, a + 1);
+        if c == "." {
+            dots += 1;
+            if dots > 1 { return 0; }
+        } else {
+            if is_digit(c) == 0 && c != " " { return 0; }
+            if is_digit(c) == 1 { digits += 1; }
+        }
+        a += 1;
+    }
+    if digits == 0 { return 0; }
+    return 1;
+}
+
 // "-8.608" in columns [lo,hi) -> -8608 milli-angstrom. Exactly three
 // fractional digits are kept; extra digits are truncated, never rounded.
 host fn parse_milli(s: str, lo: i64, hi: i64) -> i64 {
@@ -253,6 +279,7 @@ host fn main() -> i64 {
     var seq = "";
     var bad_res = 0;
     var bad_order = 0;
+    var bad_coord = 0;
     var saw_model = 0;
     var model_no = 0;
     var in_model = 1;
@@ -290,6 +317,7 @@ host fn main() -> i64 {
                             if r1 == "X" { bad_res = 1; }
                             if chain == "" { chain = ch; }
                             if ch != chain { bad_order = 1; }
+                            if coord_ok(ln, 30, 38) == 0 || coord_ok(ln, 38, 46) == 0 || coord_ok(ln, 46, 54) == 0 { bad_coord = 1; }
                             push(xs, parse_milli(ln, 30, 38));
                             push(ys, parse_milli(ln, 38, 46));
                             push(zs, parse_milli(ln, 46, 54));
@@ -327,6 +355,11 @@ host fn main() -> i64 {
     }
     if bad_order == 1 {
         print("nonmonotonic_residues");
+        print("result invalid");
+        return 1;
+    }
+    if bad_coord == 1 {
+        print("bad_coordinate");
         print("result invalid");
         return 1;
     }

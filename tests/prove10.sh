@@ -80,7 +80,7 @@ if ./bin/anastasis version >"$TMP/version.log" 2>&1; then
 else
   bad "anastasis version failed"
 fi
-contains "CLI is version 0.15.0" "anastasis 0.15.0" "$TMP/version.log"
+contains "CLI is version 0.15.1" "anastasis 0.15.1" "$TMP/version.log"
 contains "CLI exposes the off-lattice model" "src/offlattice.cy" "$TMP/version.log"
 
 # --- 3. the input is a real experimental structure ------------------------
@@ -193,6 +193,19 @@ else
   ok "a one-residue chain is rejected"
 fi
 reject "the short chain is named" "too_few_residues" "$TMP/short.log"
+
+awk '/^ATOM/ && substr($0,13,4) ~ /CA/ && !done {
+  $0 = substr($0,1,30) "  ABC.DE" substr($0,39)
+  done = 1
+}
+{ print }
+' "$PDB" > "$TMP/badcoord.pdb"
+if ./bin/anastasis import-pdb "$TMP/badcoord.pdb" --out "$TMP/bc.cy" --input "$TMP/bc.input" >"$TMP/badcoord.log" 2>&1; then
+  bad "a garbage coordinate was accepted"
+else
+  ok "a garbage coordinate is rejected (non-zero exit)"
+fi
+reject "the garbage coordinate is named" "bad_coordinate" "$TMP/badcoord.log"
 
 if ./bin/anastasis import-pdb "$PDB" --out "$TMP/c.cy" --input "$TMP/c.input" --chain B >"$TMP/chain.log" 2>&1; then
   bad "a missing chain was accepted"

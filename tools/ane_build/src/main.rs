@@ -46,24 +46,27 @@ fn parse_data(path: &str) -> Data {
         if f.is_empty() {
             continue;
         }
+        let need = |n: usize| {
+            assert!(f.len() >= n, "ane_build: malformed data line: {line}")
+        };
         match f[0] {
-            "n_terms" => d.n_terms = f[1].parse().unwrap(),
-            "n_residues" => d.n_res = f[1].parse().unwrap(),
-            "rest" => d.rest.push([
-                f[2].parse().unwrap(),
-                f[3].parse().unwrap(),
-                f[4].parse().unwrap(),
-            ]),
-            "pairs" => d.pairs.push([f[2].parse().unwrap(), f[3].parse().unwrap()]),
-            "ttype" => d.ttype.push(f[2].parse().unwrap()),
+            "n_terms" => { need(2); d.n_terms = f[1].parse().expect("ane_build: malformed integer in data file") }
+            "n_residues" => { need(2); d.n_res = f[1].parse().expect("ane_build: malformed integer in data file") }
+            "rest" => { need(5); d.rest.push([
+                f[2].parse().expect("ane_build: malformed integer in data file"),
+                f[3].parse().expect("ane_build: malformed integer in data file"),
+                f[4].parse().expect("ane_build: malformed integer in data file"),
+            ]) }
+            "pairs" => { need(4); d.pairs.push([f[2].parse().expect("ane_build: malformed integer in data file"), f[3].parse().expect("ane_build: malformed integer in data file")]) }
+            "ttype" => { need(3); d.ttype.push(f[2].parse().expect("ane_build: malformed integer in data file")) }
             "gains" => {
-                d.gains = f[1..].iter().map(|s| s.parse().unwrap()).collect();
+                d.gains = f[1..].iter().map(|s| s.parse().expect("ane_build: malformed integer in data file")).collect();
             }
-            "coord" => d.coords.push([
-                f[2].parse().unwrap(),
-                f[3].parse().unwrap(),
-                f[4].parse().unwrap(),
-            ]),
+            "coord" => { need(5); d.coords.push([
+                f[2].parse().expect("ane_build: malformed integer in data file"),
+                f[3].parse().expect("ane_build: malformed integer in data file"),
+                f[4].parse().expect("ane_build: malformed integer in data file"),
+            ]) }
             _ => {}
         }
     }
@@ -314,6 +317,7 @@ fn force_ane(lane: &mut Lane, d: &Data, pos: &[i64]) -> Vec<i64> {
 }
 
 fn run(dir: &str, data_path: &str, steps: usize, batch: usize) {
+    assert!(batch >= 1, "batch must be >= 1");
     let d = parse_data(data_path);
     let dirp = Path::new(dir);
     let mut lane = load_graphs(dirp);
@@ -367,7 +371,7 @@ fn main() {
         Some("run") => run(
             &args[2],
             &args[3],
-            args[4].parse().unwrap(),
+            args[4].parse().expect("ane_build: malformed integer in data file"),
             args.get(5).and_then(|s| s.parse().ok()).unwrap_or(1),
         ),
         _ => {

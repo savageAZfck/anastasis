@@ -25,7 +25,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
-VERSION="0.15.0"
+VERSION="0.15.1"
 TAPE_FORMAT="anastasis-tape/1"
 MODEL="src/cipher.cy"
 CERT="certs/cipher.cert.json"

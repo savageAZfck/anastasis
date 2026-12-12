@@ -189,7 +189,15 @@ else
   bad "the batch-256 lane-0 state differs from the reference"
 fi
 
-# --- 6. no Python ---------------------------------------------------------------------
+# --- 6. builder rejects degenerate batch --------------------------------------------
+if "$BUILDER" run "$HWX" "$DATA" 16 0 >"$TMP/batch0.log" 2>&1; then
+  bad "batch 0 was accepted by the ANE runner"
+else
+  ok "batch 0 is rejected by the ANE runner"
+fi
+contains "the batch rejection names the bound" "batch must be >= 1" "$TMP/batch0.log"
+
+# --- 7. no Python ---------------------------------------------------------------------
 if [ -z "$(git ls-files '*.py')" ]; then
   ok "the repository tracks no Python files"
 else

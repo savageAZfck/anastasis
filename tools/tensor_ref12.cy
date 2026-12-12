@@ -26,6 +26,22 @@ host fn prefix(s: str, p: str) -> i64 {
     return 0;
 }
 
+// Integer tokens must be [-]digits only (NaN casts would silently
+// become 0 — corrupted data must reject, never read as zeros).
+host fn is_int_token(s: str) -> i64 {
+    if len(s) == 0 { return 0; }
+    var i = 0;
+    if slice_str(s, 0, 1) == "-" { i = 1; }
+    if i >= len(s) { return 0; }
+    while i < len(s) {
+        let c = slice_str(s, i, i + 1);
+        if c != "0" && c != "1" && c != "2" && c != "3" && c != "4"
+            && c != "5" && c != "6" && c != "7" && c != "8" && c != "9" { return 0; }
+        i += 1;
+    }
+    return 1;
+}
+
 host fn ashr5(v: i64) -> i64 {
     return shr(v, 5) - shl(shr(v, 63), 59);
 }
@@ -80,33 +96,58 @@ host fn main() -> i64 {
     var gains: [i64] = [];
     var pos: [i64] = [];
     var i = 0;
+    var bad_tok = 0;
     while i < len(lines) {
         let ln = lines[i];
-        if prefix(ln, "n_terms ") == 1 { nterms = i64(parse_num(token(ln, 1))); }
-        if prefix(ln, "n_residues ") == 1 { n = i64(parse_num(token(ln, 1))); }
+        if prefix(ln, "n_terms ") == 1 {
+            if is_int_token(token(ln, 1)) == 0 { bad_tok = 1; }
+            else { nterms = i64(parse_num(token(ln, 1))); }
+        }
+        if prefix(ln, "n_residues ") == 1 {
+            if is_int_token(token(ln, 1)) == 0 { bad_tok = 1; }
+            else { n = i64(parse_num(token(ln, 1))); }
+        }
         if prefix(ln, "rest ") == 1 {
-            push(rest, i64(parse_num(token(ln, 2))));
-            push(rest, i64(parse_num(token(ln, 3))));
-            push(rest, i64(parse_num(token(ln, 4))));
+            if is_int_token(token(ln, 2)) == 0 || is_int_token(token(ln, 3)) == 0 || is_int_token(token(ln, 4)) == 0 { bad_tok = 1; }
+            else {
+                push(rest, i64(parse_num(token(ln, 2))));
+                push(rest, i64(parse_num(token(ln, 3))));
+                push(rest, i64(parse_num(token(ln, 4))));
+            }
         }
         if prefix(ln, "pairs ") == 1 {
-            push(pairs, i64(parse_num(token(ln, 2))));
-            push(pairs, i64(parse_num(token(ln, 3))));
+            if is_int_token(token(ln, 2)) == 0 || is_int_token(token(ln, 3)) == 0 { bad_tok = 1; }
+            else {
+                push(pairs, i64(parse_num(token(ln, 2))));
+                push(pairs, i64(parse_num(token(ln, 3))));
+            }
         }
-        if prefix(ln, "ttype ") == 1 { push(ttype, i64(parse_num(token(ln, 2)))); }
+        if prefix(ln, "ttype ") == 1 {
+            if is_int_token(token(ln, 2)) == 0 { bad_tok = 1; }
+            else { push(ttype, i64(parse_num(token(ln, 2)))); }
+        }
         if prefix(ln, "gains ") == 1 {
             var c = 1;
             while c <= 4 {
-                push(gains, i64(parse_num(token(ln, c))));
+                if is_int_token(token(ln, c)) == 0 { bad_tok = 1; }
+                else { push(gains, i64(parse_num(token(ln, c)))); }
                 c += 1;
             }
         }
         if prefix(ln, "coord ") == 1 {
-            push(pos, i64(parse_num(token(ln, 2))));
-            push(pos, i64(parse_num(token(ln, 3))));
-            push(pos, i64(parse_num(token(ln, 4))));
+            if is_int_token(token(ln, 2)) == 0 || is_int_token(token(ln, 3)) == 0 || is_int_token(token(ln, 4)) == 0 { bad_tok = 1; }
+            else {
+                push(pos, i64(parse_num(token(ln, 2))));
+                push(pos, i64(parse_num(token(ln, 3))));
+                push(pos, i64(parse_num(token(ln, 4))));
+            }
         }
         i += 1;
+    }
+    if bad_tok == 1 {
+        print("bad_token");
+        print("result invalid");
+        return 1;
     }
     if nterms == 0 || n == 0 || len(ttype) != nterms || len(pos) != 3 * n {
         print("bad_data");

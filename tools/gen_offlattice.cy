@@ -53,6 +53,22 @@ host fn prefix(s: str, p: str) -> i64 {
     return 0;
 }
 
+// Integer tokens must be [-]digits only: parse_num yields NaN on
+// garbage, which would silently cast to 0 — reject instead.
+host fn is_int_token(s: str) -> i64 {
+    if len(s) == 0 { return 0; }
+    var i = 0;
+    if slice_str(s, 0, 1) == "-" { i = 1; }
+    if i >= len(s) { return 0; }
+    while i < len(s) {
+        let c = slice_str(s, i, i + 1);
+        if c != "0" && c != "1" && c != "2" && c != "3" && c != "4"
+            && c != "5" && c != "6" && c != "7" && c != "8" && c != "9" { return 0; }
+        i += 1;
+    }
+    return 1;
+}
+
 host fn isqrt(v: i64) -> i64 {
     if v <= 0 { return 0; }
     var x = v;
@@ -464,16 +480,29 @@ host fn main() -> i64 {
     var ys: [i64] = [];
     var zs: [i64] = [];
     var i = 0;
+    var bad_tok = 0;
     while i < len(lines) {
         let ln = lines[i];
-        if prefix(ln, "residues ") == 1 { n = i64(parse_num(token(ln, 1))); }
+        if prefix(ln, "residues ") == 1 {
+            if is_int_token(token(ln, 1)) == 0 { bad_tok = 1; }
+            else { n = i64(parse_num(token(ln, 1))); }
+        }
         if prefix(ln, "seq ") == 1 { seq = token(ln, 1); }
         if prefix(ln, "coord ") == 1 {
-            push(xs, i64(parse_num(token(ln, 2))));
-            push(ys, i64(parse_num(token(ln, 3))));
-            push(zs, i64(parse_num(token(ln, 4))));
+            if is_int_token(token(ln, 2)) == 0 || is_int_token(token(ln, 3)) == 0 || is_int_token(token(ln, 4)) == 0 {
+                bad_tok = 1;
+            } else {
+                push(xs, i64(parse_num(token(ln, 2))));
+                push(ys, i64(parse_num(token(ln, 3))));
+                push(zs, i64(parse_num(token(ln, 4))));
+            }
         }
         i += 1;
+    }
+    if bad_tok == 1 {
+        print("bad_token");
+        print("result invalid");
+        return 1;
     }
     if n < 4 {
         print("too_few_residues");
