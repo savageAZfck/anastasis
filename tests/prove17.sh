@@ -65,7 +65,7 @@ if ./bin/anastasis version >"$TMP/version.log" 2>&1; then
 else
   bad "anastasis version failed"
 fi
-contains "CLI is version 0.17.0" "anastasis 0.17.0" "$TMP/version.log"
+contains "CLI is version 0.18.0" "anastasis 0.18.0" "$TMP/version.log"
 ok_if "tools/tape_tensor_rev.cy typechecks" "$COYOTE" check tools/tape_tensor_rev.cy
 sed "s|@MIL_SPEC_DIR@|$MIL_SPEC_DIR|" tools/ane_build/Cargo.toml.in \
   > tools/ane_build/Cargo.toml
