@@ -12,6 +12,7 @@ MODEL11 ?= src/offlattice_tensor.cy
 MODEL13 ?= src/offlattice_tensor12.cy
 MODEL14 ?= src/offlattice_tensor.cy
 MODEL15 ?= src/offlattice_tensor_rev.cy
+MODEL16 ?= src/offlattice_tensor_rev12.cy
 TRP_FASTA ?= examples/trp_cage_1l2y.fasta
 PDB10 ?= examples/pdb/1L2Y.pdb
 
@@ -21,7 +22,7 @@ SCALE_LANES ?= 1000000
 SCALE_STEPS ?= 10000
 SCALE_THREADS ?= 8
 
-.PHONY: all prove prove3d prove4 prove5 prove6 prove7 prove8 prove9 prove10 prove11 prove12 prove13 prove14 prove15 \
+.PHONY: all prove prove3d prove4 prove5 prove6 prove7 prove8 prove9 prove10 prove11 prove12 prove13 prove14 prove15 prove16 prove17 \
         run run3d run4 run5 run6 run7 scale scale-full \
         tape verify-tape demo doctor \
         emit emit3d emit4 emit5 emit6 therm therm3d therm4 therm5 therm6 \
@@ -34,10 +35,11 @@ SCALE_THREADS ?= 8
         gen13 run13 emit13 therm13 cert13 verify13 \
         enc14 \
         gen15 run15 emit15 therm15 cert15 verify15 \
+        gen16 run16 emit16 therm16 cert16 verify16 \
         verify-offlattice \
         clean
 
-all: prove prove3d prove4 prove5 prove6 prove7 prove8 prove9 prove10 prove11 prove12 prove13 prove14 prove15
+all: prove prove3d prove4 prove5 prove6 prove7 prove8 prove9 prove10 prove11 prove12 prove13 prove14 prove15 prove16 prove17
 
 prove:
 	COYOTE=$(COYOTE) ./tests/prove.sh
@@ -89,6 +91,14 @@ prove14:
 # lowers to zero-garbage gates, no scalar fallback.
 prove15:
 	COYOTE=$(COYOTE) ./tests/prove15.sh
+
+# Phase 16 — the i64 rev kernel on the second structure (12 residues).
+prove16:
+	COYOTE=$(COYOTE) ./tests/prove16.sh
+
+# Phase 17 — one-command tensor pipeline + tensor_rev tape.
+prove17:
+	COYOTE=$(COYOTE) ./tests/prove17.sh
 
 import:
 	./bin/anastasis import $(TRP_FASTA) --out $(MODEL9) \
@@ -322,6 +332,25 @@ cert15:
 
 verify15:
 	$(COYOTE) certify --check certs/offlattice_tensor_rev.cert.json
+
+# Phase 16 — 12-residue i64 rev kernel (same generator, second structure).
+gen16:
+	./bin/anastasis gen16
+
+run16:
+	$(COYOTE) run $(MODEL16) --cpu > run16.txt
+
+emit16:
+	$(COYOTE) rev_emit $(MODEL16) --tensor -o netlists/offlattice_tensor_rev12.net.json
+
+therm16:
+	$(COYOTE) therm $(MODEL16)
+
+cert16:
+	$(COYOTE) certify $(MODEL16) -o certs/offlattice_tensor_rev12.cert.json
+
+verify16:
+	$(COYOTE) certify --check certs/offlattice_tensor_rev12.cert.json
 
 # Regenerate the model source with the Coyote generator.
 gen:

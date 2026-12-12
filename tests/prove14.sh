@@ -66,7 +66,7 @@ if ./bin/anastasis version >"$TMP/version.log" 2>&1; then
 else
   bad "anastasis version failed"
 fi
-contains "CLI is version 0.15.1" "anastasis 0.15.1" "$TMP/version.log"
+contains "CLI is version 0.17.0" "anastasis 0.17.0" "$TMP/version.log"
 for cert in certs/offlattice_tensor.cert.json certs/offlattice_tensor12.cert.json; do
   if grep -q '"encrypted_reversible"' "$cert"; then
     ok "$cert carries the encrypted_reversible claim"

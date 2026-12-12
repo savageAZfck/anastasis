@@ -27,5 +27,7 @@ gen_offlattice_tensor_job.txt
 gen_offlattice_rev_job.txt
 run15.txt
 netlists/offlattice_tensor_rev.net.json
+run16.txt
+netlists/offlattice_tensor_rev12.net.json
 run13.txt
 netlists/offlattice_tensor12.net.json

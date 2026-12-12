@@ -398,6 +398,7 @@ host fn main() -> i64 {
     s = s + "    print(\"residues\", " + str(n) + ");\n";
     s = s + "    print(\"force_terms\", " + str(nterms) + ");\n";
     s = s + "    print(\"steps\", 16);\n";
+    s = s + "    print(\"anastasis_begin\");\n";
     s = s + "    var pos = pos0\n";
     s = s + "    var vel = vel0\n";
     s = s + "    var t = 0;\n";
@@ -444,6 +445,7 @@ host fn main() -> i64 {
     s = s + "        idx += 1;\n";
     s = s + "    }\n";
     s = s + "    print(\"recovered\", ok);\n";
+    s = s + "    print(\"anastasis_end\");\n";
     s = s + "    if ok == 1 {\n";
     s = s + "        print(\"result ok\");\n";
     s = s + "        return 0;\n";

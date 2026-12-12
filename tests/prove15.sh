@@ -91,7 +91,7 @@ if ./bin/anastasis version >"$TMP/version.log" 2>&1; then
 else
   bad "anastasis version failed"
 fi
-contains "CLI is version 0.15.1" "anastasis 0.15.1" "$TMP/version.log"
+contains "CLI is version 0.17.0" "anastasis 0.17.0" "$TMP/version.log"
 contains "CLI exposes the i64 rev kernel" "src/offlattice_tensor_rev.cy" "$TMP/version.log"
 
 for f in "$MODEL" ${REV_PREFIX}gmat.safetensors ${REV_PREFIX}smat.safetensors \

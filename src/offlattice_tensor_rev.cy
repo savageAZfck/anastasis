@@ -40,6 +40,7 @@ host fn main() -> i64 {
     print("residues", 20);
     print("force_terms", 87);
     print("steps", 16);
+    print("anastasis_begin");
     var pos = pos0
     var vel = vel0
     var t = 0;
@@ -86,6 +87,7 @@ host fn main() -> i64 {
         idx += 1;
     }
     print("recovered", ok);
+    print("anastasis_end");
     if ok == 1 {
         print("result ok");
         return 0;

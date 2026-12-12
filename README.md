@@ -19,7 +19,7 @@ digests reproduce only from the exact program and certificate.
 
 ```console
 $ ./bin/anastasis version
-anastasis 0.15.1
+anastasis 0.17.0
 tape format anastasis-tape/1
 engine /Users/you/coyote-apple/target/release/coyote-apple
 model src/cipher.cy
@@ -72,6 +72,7 @@ harnesses grep for all of these properties on every run.
 | `src/offlattice_tensor12.cy` | second structure (12 residues) through the identical pipeline | 46 packed terms · 11,102,636 gates, 0 garbage · silicon graph ≡ reference |
 | `certs/offlattice_tensor.enc.json` | encrypted reversible MD (both structures) | faithful + inverse-label recovery in ciphertext space · 0 wrong-key collisions in 341,762,152 probes |
 | `src/offlattice_tensor_rev.cy` | first-class i64 tensor rev kernel (`rev fn` kick/drift over static `i64[20,3]` tensors) | trajectory ≡ independent reference; exact rewind via `uncall` · 14,652,740 gates, 0 garbage |
+| `src/offlattice_tensor_rev12.cy` | the i64 rev kernel on the second structure (12 residues, `gen16`) | 46 terms · trajectory ≡ reference12 · 7,762,568 gates, 0 garbage |
 
 ### Real structures in, exact trajectories out
 
@@ -232,13 +233,15 @@ $ make prove12      # direct-ANE HWX graphs ≡ Coyote reference, batch-256
 $ make prove13      # second structure end to end (n = 12)
 $ make prove14      # garbled circuits: faithful, inverse labels, wrong-key
 $ make prove15      # i64 tensor rev rung: direct gate lowering, zero garbage
+$ make prove16      # second-structure rev kernel (n = 12): same proofs, 46 terms
+$ make prove17      # one-command tensorize pipeline + tensor_rev tape & tamper
 $ make all          # everything, fail-closed (gate emission and garbling dominate)
 ```
 
-**695 checks, all green:** lattice (25 + 20 + 24), tensor
+**830 checks, all green:** lattice (25 + 20 + 24), tensor
 lowering (25), scale (23), CLI/tape (21), FASTA (86), off-lattice
 PDB (108), tensor form (91), silicon graph (37), second structure
-(94), encrypted MD (51), i64 tensor rung (90).
+(94), encrypted MD (51), i64 tensor rung (90), second-structure rev kernel (90), pipeline+tape (45).
 
 ---
 

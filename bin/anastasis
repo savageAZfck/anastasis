@@ -8,9 +8,11 @@
 #   anastasis gen13                                emit the 12-residue tensor model + safetensors
 #   anastasis enc14                                garble both tensor steps (encrypted reversible MD)
 #   anastasis gen15                                emit the i64 tensor rev kernel + its params
+#   anastasis gen16                                emit the 12-residue i64 tensor rev kernel
+#   anastasis tensorize <input> <stem>             tensor + rev kernels + safetensors + HWX graphs
 #   anastasis export --pdb <out.pdb>                 folded + rewound PDB structures
 #   anastasis export-offlattice --pdb <out.pdb>      folded + rewound off-lattice PDB
-#   anastasis seal-host [offlattice]                 bind a host tape
+#   anastasis seal-host [offlattice|tensor_rev]    bind a host tape
 #   anastasis tape                                  regenerate tapes/cipher.tape
 #   anastasis verify [tape]                         re-derive a tape offline
 #   anastasis demo                                  fold, unfold, certify, verify — timed
@@ -25,7 +27,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
-VERSION="0.15.1"
+VERSION="0.17.0"
 TAPE_FORMAT="anastasis-tape/1"
 MODEL="src/cipher.cy"
 CERT="certs/cipher.cert.json"
@@ -42,6 +44,7 @@ OFF_PDB="examples/pdb/1L2Y.pdb"
 TENSOR_MODEL="src/offlattice_tensor.cy"
 TENSOR12_MODEL="src/offlattice_tensor12.cy"
 TENSORREV_MODEL="src/offlattice_tensor_rev.cy"
+TENSORREV12_MODEL="src/offlattice_tensor_rev12.cy"
 LANES="${LANES:-1000000}"
 STEPS="${STEPS:-10000}"
 THREADS="${THREADS:-8}"
@@ -80,6 +83,7 @@ cmd_version() {
   printf 'tensor %s\n' "$TENSOR_MODEL"
   printf 'tensor12 %s\n' "$TENSOR12_MODEL"
   printf 'tensor_rev %s\n' "$TENSORREV_MODEL"
+  printf 'tensor_rev12 %s\n' "$TENSORREV12_MODEL"
 }
 
 # --- Phase 9: real protein ingestion ---------------------------------------
@@ -156,7 +160,7 @@ cmd_export() {
 
 # --- Phase 10: off-lattice PDB ingestion -----------------------------------
 cmd_import_pdb() {
-  local pdb="" out="src/offlattice.cy" norm="" steps="2000" chain="" model="1" fasta=""
+  local pdb="" out="src/offlattice.cy" norm="" steps="2000" chain="" model="1" fasta="" tensor=0
   while [ $# -gt 0 ]; do
     case "$1" in
       --out)    out="$2";    shift 2 ;;
@@ -165,6 +169,7 @@ cmd_import_pdb() {
       --chain)  chain="$2";  shift 2 ;;
       --model)  model="$2";  shift 2 ;;
       --fasta)  fasta="$2";  shift 2 ;;
+      --tensor) tensor=1;    shift ;;
       -*) printf 'anastasis import-pdb: unknown option %s\n' "$1" >&2; return 2 ;;
       *)  pdb="$1"; shift ;;
     esac
@@ -201,6 +206,11 @@ cmd_import_pdb() {
   if grep -q '^result ok' "$glog" && [ -f "$out" ]; then
     ok "wrote $out"
     rm -f "$glog"
+    if [ "$tensor" = "1" ]; then
+      local stem
+      stem="$(basename "$norm" .input)"
+      cmd_tensorize "$norm" "$stem" || return 1
+    fi
     return 0
   fi
   bad "off-lattice emission failed"
@@ -294,8 +304,55 @@ cmd_gen15() {
   "$COYOTE" run tools/gen_offlattice_rev.cy --cpu
 }
 
+# --- Phase 16: 12-residue i64 tensor rev kernel --------------------------------
+cmd_gen16() {
+  printf '%s\n' "examples/offlattice_1l2y12.input" "src/offlattice_tensor_rev12.cy" \
+    "models/offlattice_rev12_" > gen_offlattice_rev_job.txt
+  "$COYOTE" run tools/gen_offlattice_rev.cy --cpu
+}
+
+# --- Phase 17: one-command tensor pipeline -------------------------------------
+cmd_tensorize() {
+  local input="${1:-}" stem="${2:-}"
+  [ -n "$input" ] || { bad "tensorize: missing <normalized.input>"; return 2; }
+  [ -n "$stem" ] || { bad "tensorize: missing <stem>"; return 2; }
+  [ -f "$input" ] || { bad "tensorize: no such file: $input"; return 1; }
+  case "$stem" in
+    *[!A-Za-z0-9_-]*|"") bad "tensorize: stem must match [A-Za-z0-9_-]+"; return 2 ;;
+  esac
+  step "tensorize $input -> $stem (tensor model + i64 rev kernel + HWX graphs)"
+  printf '%s\n%s\n%s\n%s\n' "$input" "src/${stem}_tensor.cy" \
+    "examples/${stem}_tensor_data.txt" "models/${stem}_" > gen_offlattice_tensor_job.txt
+  "$COYOTE" run tools/gen_offlattice_tensor.cy --cpu 2>/dev/null \
+    | grep -E '^(total_terms|wrote|result)' | sed 's/^/  /'
+  printf '%s\n%s\n%s\n' "$input" "src/${stem}_tensor_rev.cy" \
+    "models/${stem}_rev_" > gen_offlattice_rev_job.txt
+  "$COYOTE" run tools/gen_offlattice_rev.cy --cpu 2>/dev/null \
+    | grep -E '^(total_terms|wrote|result)' | sed 's/^/  /'
+  if [ ! -x tools/ane_build/target/release/anastasis-ane-build ]; then
+    local milspec="${MIL_SPEC_DIR:-$HOME/mil_spec}"
+    export PATH="$HOME/.cargo/bin:$PATH"
+    sed "s|@MIL_SPEC_DIR@|$milspec|" tools/ane_build/Cargo.toml.in > tools/ane_build/Cargo.toml
+    (cd tools/ane_build && cargo build --release --quiet)
+  fi
+  tools/ane_build/target/release/anastasis-ane-build build \
+    "examples/${stem}_tensor_data.txt" "models/${stem}_hwx" | sed 's/^/  /'
+  ok "tensorized $stem (tensor + rev kernels, safetensors, HWX graphs)"
+}
+
 cmd_seal_host() {
   local mode="${1:-trp}"
+  if [ "$mode" = "tensor_rev" ]; then
+    local model="src/offlattice_tensor_rev.cy" cert="certs/offlattice_tensor_rev.cert.json" tape="tapes/offlattice_tensor_rev.tape"
+    if [ ! -f "$cert" ]; then bad "certificate missing: $cert"; return 1; fi
+    step "1/2  run the i64 tensor rev simulation ($model)"
+    "$COYOTE" run "$model" --cpu > run15.txt 2>/dev/null
+    grep -E '^(residues|force_terms|steps|recovered) ' run15.txt | sed 's/^/  /'
+    step "2/2  bind program + certificate + trajectory (Coyote)"
+    "$COYOTE" run tools/tape_tensor_rev.cy --cpu 2>/dev/null | sed 's/^/  /'
+    ok "wrote $tape"
+    return 0
+  fi
   if [ "$mode" = "offlattice" ]; then
     local model="src/offlattice.cy" cert="certs/offlattice.cert.json" tape="tapes/offlattice.tape"
     if [ ! -f "$cert" ]; then bad "certificate missing: $cert"; return 1; fi
@@ -535,6 +592,8 @@ case "${1:-}" in
   gen13) shift; cmd_gen13 "$@" ;;
   enc14) shift; cmd_enc14 "$@" ;;
   gen15) shift; cmd_gen15 "$@" ;;
+  gen16) shift; cmd_gen16 "$@" ;;
+  tensorize) shift; cmd_tensorize "$@" ;;
   export) shift; cmd_export "$@" ;;
   export-offlattice) shift; cmd_export_offlattice "$@" ;;
   seal-host) shift; cmd_seal_host "${1:-trp}" ;;

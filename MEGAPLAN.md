@@ -584,6 +584,40 @@ rung, tensor gate pass); `tools/gen_offlattice_rev.cy`,
 `models/hwx/{graph_a,graph_b}.mil` + blobs, `tests/prove15.sh`
 (88 checks).
 
+### Phase 16 — Second-structure rev kernel + audit hardening (landed, v0.15.1)
+
+- ✅ `anastasis gen16`: the identical rev generator on the 12-residue
+  structure — `src/offlattice_tensor_rev12.cy` (46 terms), gates
+  **7,762,568 / 0 garbage**, trajectory bit-identical to the
+  independent reference, certificate holds. Every structure × stratum
+  cell is now filled (prove16, 90 checks).
+- ✅ **Audit hardening:** silent-zero parser holes found by adversarial
+  testing are closed — `bad_coordinate` rejection in the PDB
+  importer, `bad_token` guards in all generators and reference
+  tools, explicit bounds in the graph builder, poisoned-HWX-cache
+  handling in prove12. Permanent regression checks in prove10/11/
+  12/15; full regression re-verified green (830 enumerated checks).
+
+### Phase 17 — One-command pipeline + tensor tape (landed)
+
+- ✅ `anastasis tensorize <input> <stem>` emits the full stack for any
+  normalized input in one command (tensor model + i64 rev kernel +
+  safetensors + HWX graphs); `import-pdb --tensor` chains ingestion
+  into it. Pipeline artifacts verified end-to-end in prove17.
+- ✅ `seal-host tensor_rev` binds the rev kernel into a host tape the
+  *generic* verifier replays (marker-delimited digest — no
+  tensor-specific verifier code); tamper of digest/program/cert
+  hash rejected. 45 checks.
+
+**Roadmap (designed, not yet built):** multi-thread tensor rev
+composition (pos+vel as one `rev fn` step); native i64 lane execution
+in the VM (drop the f32-lane 2²⁴ domain bound) and compiled-program
+emission for i64 tensor kernels; coyote-apple public-build
+feature-gating against MIT coyote (61 rev-AST reference sites,
+censused); typed tensor literals + ND constructors +
+`read_safetensors_i64` round-trip; CI over the public-safe subset.
+See coyote-apple README "Build topology" for the two-coyote split.
+
 ---
 
 ## 8. Metrics / definition of done
@@ -747,3 +781,9 @@ does not change — the system gets bigger.
     executing directly on the ANE via HWX/e5rt (no CoreML), and a
     first-class i64 tensor rev rung (14.65M gates, 0 garbage on the
     real kernel), 88 checks green.
+17. ✅ Phase 16: second-structure rev kernel (7.76M gates) + audit
+    hardening (silent-zero parsers closed, adversarial regressions
+    permanent), 90 checks green.
+18. ✅ Phase 17: one-command tensorize pipeline (import-pdb --tensor)
+    and tensor_rev host tape verified by the generic verifier,
+    45 checks green; 830 enumerated checks repo-wide.
