@@ -18,7 +18,7 @@ SCALE_LANES ?= 1000000
 SCALE_STEPS ?= 10000
 SCALE_THREADS ?= 8
 
-.PHONY: all prove prove3d prove4 prove5 prove6 prove7 prove8 prove9 prove10 prove11 \
+.PHONY: all prove prove3d prove4 prove5 prove6 prove7 prove8 prove9 prove10 prove11 prove12 \
         run run3d run4 run5 run6 run7 scale scale-full \
         tape verify-tape demo doctor \
         emit emit3d emit4 emit5 emit6 therm therm3d therm4 therm5 therm6 \
@@ -27,10 +27,11 @@ SCALE_THREADS ?= 8
         gen9 run9 emit9 therm9 cert9 verify9 \
         gen10 run10 emit10 therm10 cert10 verify10 import10 export10 seal10 \
         gen11 run11 emit11 therm11 cert11 verify11 \
+        gen12 run12 plan12 build12 \
         verify-offlattice \
         clean
 
-all: prove prove3d prove4 prove5 prove6 prove7 prove8 prove9 prove10 prove11
+all: prove prove3d prove4 prove5 prove6 prove7 prove8 prove9 prove10 prove11 prove12
 
 prove:
 	COYOTE=$(COYOTE) ./tests/prove.sh
@@ -64,6 +65,10 @@ prove10:
 # Phase 11 — tensor off-lattice MD: safetensors params + tensor kernel.
 prove11:
 	COYOTE=$(COYOTE) ./tests/prove11.sh
+
+# Phase 12 — the tensor step compiled to a CoreML graph for Apple silicon.
+prove12:
+	COYOTE=$(COYOTE) ./tests/prove12.sh
 
 import:
 	./bin/anastasis import $(TRP_FASTA) --out $(MODEL9) \
@@ -235,6 +240,30 @@ cert11:
 
 verify11:
 	$(COYOTE) certify --check certs/offlattice_tensor.cert.json
+
+# Phase 12 — silicon-compiled graph: build the .mlpackage from the packed
+# data, compile it natively, measure the compute plan, execute it.
+MIL_SPEC_DIR ?= $(HOME)/mil_spec
+
+gen12:
+	./bin/anastasis gen12
+
+build12:
+	mkdir -p tools/ane_build
+	sed "s|@MIL_SPEC_DIR@|$(MIL_SPEC_DIR)|" tools/ane_build/Cargo.toml.in > tools/ane_build/Cargo.toml
+	cd tools/ane_build && PATH="$$HOME/.cargo/bin:$$PATH" cargo build --release --quiet
+
+run12:
+	$(MAKE) build12
+	tools/ane_build/target/release/anastasis-ane-build build examples/offlattice_tensor_data.txt models/offlattice_step.mlpackage 1
+	rm -rf models/compiled
+	$(MIL_SPEC_DIR)/target/release/milc compile models/offlattice_step.mlpackage -o models/compiled
+	tools/ane_build/target/release/anastasis-ane-build run models/compiled/offlattice_step.mlmodelc ane examples/offlattice_tensor_data.txt 16 1 > run12.txt
+	grep -E '^(state|max_abs_state|steps_done|batch) ' run12.txt | tail -4
+
+plan12:
+	$(MIL_SPEC_DIR)/target/release/milc plan models/compiled/offlattice_step.mlmodelc --units ane
+	$(MIL_SPEC_DIR)/target/release/milc plan models/compiled/offlattice_step.mlmodelc --units gpu
 
 # Regenerate the model source with the Coyote generator.
 gen:

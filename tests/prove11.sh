@@ -74,7 +74,7 @@ if ./bin/anastasis version >"$TMP/version.log" 2>&1; then
 else
   bad "anastasis version failed"
 fi
-contains "CLI is version 0.11.0" "anastasis 0.11.0" "$TMP/version.log"
+contains "CLI is version 0.12.0" "anastasis 0.12.0" "$TMP/version.log"
 contains "CLI exposes the tensor model" "src/offlattice_tensor.cy" "$TMP/version.log"
 
 for f in "$MODEL" "$DATA" models/offlattice_rest.safetensors \

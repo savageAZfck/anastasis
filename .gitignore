@@ -17,3 +17,8 @@ gen_offlattice_job.txt
 netlists/offlattice.net.json
 run11.txt
 netlists/offlattice_tensor.net.json
+run12.txt
+models/compiled/
+tools/ane_build/Cargo.toml
+tools/ane_build/Cargo.lock
+tools/ane_build/target/

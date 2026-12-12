@@ -1,0 +1,7 @@
+{
+  "fileFormatVersion": "1.0.0",
+  "itemInfoEntries": {
+    "7BD358E2-3B9D-429E-B350-2CFE7FC5708E": {"path": "com.apple.CoreML/model.mlmodel", "author": "com.apple.CoreML", "name": "model.mlmodel", "description": "CoreML Model Specification"}
+  },
+  "rootModelIdentifier": "7BD358E2-3B9D-429E-B350-2CFE7FC5708E"
+}

@@ -447,6 +447,41 @@ byte-for-byte, and `make prove11` is green. ✅
 `models/offlattice_{rest,pairs,types,gains}.safetensors`,
 `certs/offlattice_tensor.cert.json`, `tests/prove11.sh`.
 
+### Phase 12 — Silicon compilation: the tensor step as a CoreML graph (landed)
+
+- ✅ The packed tensors compile to a native CoreML graph
+  (`tools/ane_build`, Rust on the mil_spec toolchain; constants read from
+  the Coyote-generated data file, nothing hard-coded): `gather_nd` spring
+  pairs → subtract rests → power-of-two gain factors → `scatter_nd`
+  add-impulses → `floor_div` 32 drift → second force → outputs. Package
+  `models/offlattice_step.mlpackage` lints (31 ops classified) and
+  compiles via `coremlc` to a native `.mlmodelc`.
+- ✅ Exactness is measured, not assumed: the Coyote reference tool
+  (`tools/tensor_ref.cy`, recomputed from the data file alone) bounds
+  every intermediate — max |state| 10,198, max partial force sum 2,712,
+  both ≪ 2²⁴ — and the compiled graph reproduces the 16-step reference
+  trajectory **bit-for-bit under CPU, GPU-requested, and ANE-requested
+  CoreML plans**, including a batch-256 graph (256 systems, one dispatch,
+  all lanes asserted identical, lane 0 exact).
+- ✅ Placement is reported as measured: `milc plan` places all 22 ops on
+  CPU under every unit request at batch 1 and batch 256 on this machine
+  (ANE favors fp16 matmul-class work; the scheduler declines fp32
+  gather/scatter chains). No accelerator-utilization claim is made;
+  exactness holds on every request because the graph is integer-valued
+  end to end. (An fp32 probe — ×3 on 10007/−8191/12345 — confirmed no
+  fp16 rounding anywhere in the executed graph.)
+- ✅ Rebuilds are behaviorally identical despite protobuf
+  nondeterminism (rebuilt package → same trajectory). CLI `gen12`,
+  Makefile `gen12/run12/plan12`, 46 fail-closed checks.
+
+**Accept:** `anastasis gen12` + the compiled graph reproduce
+`tools/tensor_ref.cy`'s 120-lane final state exactly under all three
+unit requests, and `make prove12` is green. ✅
+
+**Landed:** `tools/ane_build/{Cargo.toml.in,src/main.rs}`,
+`tools/tensor_ref.cy`, `models/offlattice_step.mlpackage`,
+`tests/prove12.sh`.
+
 ---
 
 ## 8. Metrics / definition of done
@@ -593,3 +628,7 @@ does not change — the system gets bigger.
 12. ✅ Phase 11: tensor form — packed I64 safetensors parameters, flat
     tensor kernel proven bitwise-identical to the scalar reversible core,
     exact double rewind, payload-verified packing, 89 checks green.
+13. ✅ Phase 12: silicon compilation — packed tensors to a native CoreML
+    graph, bit-exact vs the Coyote reference on cpu/gpu/ane requests
+    including batch-256, compute plan measured and reported as-is,
+    46 checks green.

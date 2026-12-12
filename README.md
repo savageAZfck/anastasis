@@ -73,6 +73,7 @@ demo wall time: 315s (5 min 15s)
 | 7 | `src/trp_cage.cy` | real Trp-cage protein folded from FASTA | PDB export, bit-exact rewind | host tape | 0 bits |
 | 8 | `src/offlattice.cy` | off-lattice 1L2Y C-alpha MD, exact fixed point | energy descent, exact rewound PDB | 20,768,432 | 0 bits |
 | 9 | `src/offlattice_tensor.cy` | the same MD as packed tensors (safetensors params + flat tensor kernel) | tensor ≡ scalar core, `max|Δ|` 0, both rewind exact | 20,768,432 | 0 bits |
+| 10 | `models/offlattice_step.mlpackage` | tensor step compiled to a CoreML graph for Apple silicon | 16-step trajectory ≡ Coyote reference on cpu/gpu/ane requests; batch-256 exact | 22 ops, plan-measured | exact |
 
 Every row is certified by the same engine, in the same certificate shape,
 and re-derived offline by `certify --check`. Landauer floor: 0 J at 300 K
@@ -198,6 +199,19 @@ kernel by recomputing each force from the positions it acts on. The
 safetensors payloads are decoded and summed back against the packed
 data file in the harness — shapes alone are never trusted.
 
+The same packed tensors compile to a native CoreML graph
+(`models/offlattice_step.mlpackage`, built by `tools/ane_build` on the
+mil_spec toolchain): gather the spring pairs, subtract rest vectors,
+scale by power-of-two gains, scatter-add impulses, drift by
+`floor_div` 32 — the arithmetic shift of the integer kernel. Every
+intermediate is an integer far inside fp32's exact range (largest
+partial force sum measured at 2,712), so the compiled graph reproduces
+the Coyote trajectory bit-for-bit under CPU, GPU, and ANE execution
+requests, including a batch-256 graph running 256 independent systems
+in one dispatch. The measured CoreML compute plan places this op mix
+on CPU at every batch size tried — reported as measured, not rounded
+into an accelerator claim.
+
 ---
 
 ## Scale
@@ -245,7 +259,7 @@ reversed gate list is the proof.
 
 ```console
 $ ./bin/anastasis version
-anastasis 0.11.0
+anastasis 0.12.0
 tape format anastasis-tape/1
 engine /Users/you/coyote-apple/target/release/coyote-apple
 model src/cipher.cy
@@ -259,6 +273,7 @@ tensor src/offlattice_tensor.cy
 | `anastasis import <fasta> --out <model.cy>` | validate a real FASTA and emit a reversible 3D model |
 | `anastasis import-pdb <pdb> --out <model.cy>` | ingest an experimental PDB and emit the off-lattice MD model |
 | `anastasis gen11` | emit the tensor model and pack its parameters as I64 safetensors |
+| `anastasis gen12` | compile the tensor step to a CoreML graph from the packed data |
 | `anastasis export --pdb <out.pdb>` | decode the walk into folded and rewound PDB structures |
 | `anastasis export-offlattice --pdb <out.pdb>` | write the folded and exact-rewound off-lattice PDB structures |
 | `anastasis tape` | re-emit the schedule, run it, and write `tapes/cipher.tape` in Coyote |
@@ -322,6 +337,7 @@ digest exits non-zero.
 | `tests/prove9.sh` | 86 | FASTA validation, byte-reproducible emission, exact rewind, PDB, host tape, two-word model, no Python |
 | `tests/prove10.sh` | 106 | PDB ingestion, exact quantization, integer-only kernel, off-lattice dynamics, rewound PDB match, host tape, no Python |
 | `tests/prove11.sh` | 89 | tensor params as safetensors (payload-verified), tensor≡scalar bitwise equivalence, exact double rewind, no Python |
+| `tests/prove12.sh` | 46 | CoreML graph compiled from packed data, bit-exact on cpu/gpu/ane requests, batch-256 exact, plan-measured placement, no Python |
 
 ```console
 $ COYOTE=$HOME/coyote-apple/target/release/coyote-apple make prove
@@ -333,6 +349,7 @@ $ COYOTE=$HOME/coyote-apple/target/release/coyote-apple make prove8
 $ COYOTE=$HOME/coyote-apple/target/release/coyote-apple make prove9
 $ COYOTE=$HOME/coyote-apple/target/release/coyote-apple make prove10
 $ COYOTE=$HOME/coyote-apple/target/release/coyote-apple make prove11
+$ COYOTE=$HOME/coyote-apple/target/release/coyote-apple make prove12
 ```
 
 ---
