@@ -62,6 +62,7 @@ harnesses grep for all of these properties on every run.
 |---|---|---|
 | `src/hp2d.cy` | 2D HP-lattice fold / unfold, 20 residues | 200,000 steps, E = −8, bit-exact rewind · 4,664 gates |
 | `src/hp3d.cy` | 3D HP-lattice fold / unfold, 21 residues | 300,000 steps, E = −12, bit-exact rewind · 4,664 gates |
+| `src/hp3d_anneal.cy` | 3D HP fold, annealed folder (pivot + corner + end moves) | 2,000,000 steps, best E = −13 at step 1,592,176, checkpoint-free rewind-to-best verified · 4,664 gates |
 | `src/nbody.cy` | 9-body mass-spring membrane | 10,000 forward + 10,000 backward · 3,946,682 gates |
 | `src/chain.cy` | 16-bead coarse-grained polymer | 10,000 forward + 10,000 backward · 26,541,792 gates |
 | `src/cipher.cy` | tensor reversible coupling layer (ANE stratum) | 3 layers × 64 lanes, 10,000-step chain recovered · 20,480 CNOT |

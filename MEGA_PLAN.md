@@ -1,0 +1,68 @@
+# ANASTASIS mega-plan — build everything, in phases, pushed per phase
+
+Rule: no Python prototyping (Coyote builds are the prototype; Python
+only for mechanical codegen/rendering/testing utilities). No shortcuts:
+each phase lands verified (run + proofs where applicable), then commits
+and pushes. When all phases complete: redo READMEs/docs and rewrite the
+whitepaper in ~/Documents (new versioned file).
+
+## P0 — hp3d_anneal completion (anastasis)
+- [x] src/hp3d_anneal.cy: mixed moves + annealing, best E=-13 @1,592,176,
+      rewind_to_best verified, recovered=1 (Coyote prototype in
+      coyote-apple/examples, canonical copy in anastasis/src)
+- [x] revcheck max|Δ|=0; rev_emit 4,664 gates / 0 garbage (SHA = stock hp3d)
+- [x] certs/hp3d_anneal.cert.json generated + --check holds
+- [x] therm pass; netlists/hp3d_anneal.net.json emitted
+- [x] Makefile family (prove3d_anneal, cert/run/emit/therm/verify3d_anneal),
+      README row, docs/ANASTASIS.md note
+- [x] showcase video re-rendered from annealed trajectory (demo/)
+- [ ] tests/prove3d_anneal.sh full pass (running)
+- [ ] run3d_anneal.txt artifact; anastasis commit + push
+
+## P1 — Ballistic computer (coyote-apple)
+Fredkin-Toffoli conservative logic as a reversible lattice gas:
+head-on collision rotation, diagonal move, doubled-state bijection,
+uncall rewind. Verify: roundtrip, ball-count conservation, designed
+collision event. Video. Commit + push coyote-apple.
+
+## P2 — Reversible-Mind capstone (coyote-apple)
+REVERSIBLE.md Phase 8: coupling-block transformer mind trained by a
+rev host fn optimizer step; 10k-step episode uncalled to bit-identical
+birth weights; revcheck + gate count; tamper beat; video. Commit + push.
+
+## P3 — Adiabatic simulator (coyote-apple Rust)
+`coyote-apple adiabatic <netlist.json>`: power-clock energy-recovery
+simulation over real rev_emit netlists; recovery factors vs clock
+period; Ice-River-class comparison (1.77x/1.41x published). Commit + push.
+
+## P4 — Greener-style reversible FF training (anastasis)
+Reverse-time adjoint gradients for elastic-network gains via uncall
+replay (constant memory), verified against finite differences in
+Coyote; training loop itself uncallable. Harness + cert. Commit + push.
+
+## P5 — Blind trajectory service (anastasis + coyote-apple)
+Garbled multi-step MD trajectory via enc_rev: labels-only forward,
+label-space unlearn, signed result. Certify. Commit + push.
+
+## P6 — Counterfactual fork-replay (anastasis, eidolon-replay crate)
+Fork tape at step k under altered force constant; replay; signed
+divergence certificate. Commit + push.
+
+## P7 — Tape v2, manifests, signing (anastasis tools/)
+flight_tape witness bundles for new tapes; manitou manifests for
+safetensors/HWX blobs; touchstone-identity Secure-Enclave signing of
+cert/tapes. Commit + push.
+
+## P8 — Published mil crates (anastasis tools/ane_build)
+Replace absolute-path mil_infer dep with crates.io mil_infer; rebuild;
+HWX graphs byte-match; mil_lint/mil_verify wired into harness.
+Commit + push.
+
+## P9 — Mesh witness + on-chip ANE training (anastasis/coyote-apple)
+kola-witness two-process tape notarization demo; one ANE-resident
+force-parameter update via mil_spec mutable weights. Commit + push.
+
+## P10 — Docs redo (final)
+README.md (anastasis) + coyote-apple README refresh; docs/ updates;
+whitepaper v4 in ~/Documents covering P0-P9 with measured numbers.
+Commit + push. Desktop copies of all videos.

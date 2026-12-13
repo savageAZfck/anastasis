@@ -59,7 +59,13 @@ Across all six programs the count is zero.
 | 6 | tensor `rev fn` lowering | `src/cipher.cy` | 20,480 `CNOT`, 0 ancillas |
 
 Every row is certified by the same engine, in the same certificate shape,
-with the same offline verifier. No other language stack can do all six on
+with the same offline verifier.
+
+Phase 2b adds `src/hp3d_anneal.cy`: the hp3d kernel with an annealed
+folder (pivot + corner-flip + end moves, cached energy, stagnation
+kicks) — best E = −13 at step 1,592,176 over 2,000,000 steps, with
+checkpoint-free rewind-to-best verified in-program (`rewind_to_best 1`)
+before the exact unfold to birth. No other language stack can do all six on
 the same program.
 
 ## 3. Scale

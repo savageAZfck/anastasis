@@ -60,6 +60,7 @@ def energy(pts):
 
 F_snaps, U_snaps, bestat = {}, {}, []
 final_pos = None
+final_e = best_e = None
 for line in open(SRC):
     m = re.match(r'^SNAPF (\d+) (-?\d+)$', line.strip())
     if m:
@@ -76,10 +77,17 @@ for line in open(SRC):
     m = re.match(r'^final_pos (-?\d+)$', line.strip())
     if m:
         final_pos = int(m.group(1)) % (1 << 64)
+    m = re.match(r'^final_energy (-?\d+)$', line.strip())
+    if m:
+        final_e = int(m.group(1))
+    m = re.match(r'^best_energy (-?\d+)$', line.strip())
+    if m:
+        best_e = int(m.group(1))
 
 for k in U_snaps:
     assert U_snaps[k] == F_snaps[k], f"snapshot mismatch at step {k}"
-assert F_snaps[300000] == final_pos and U_snaps[0] == 0
+STEPS = max(F_snaps)
+assert F_snaps[STEPS] == final_pos and U_snaps[0] == 0
 print(f"F snaps={len(F_snaps)} U snaps={len(U_snaps)} bestat={bestat[-1]}")
 
 def interp(a, b, t):
@@ -186,8 +194,8 @@ for si in range(len(fsteps) - 1):
         frames.append((im, 1500))
         shown_best = True
 
-im = draw_frame(decode(F_snaps[300000]), az, BOND_F, scale)
-caption(im, "300,000 STEPS", "E = -7 · best -12",
+im = draw_frame(decode(F_snaps[STEPS]), az, BOND_F, scale)
+caption(im, f"{STEPS:,} STEPS", f"E = {final_e} · best {best_e}",
         "unfold needs only the move tape · no conformation was stored")
 frames.append((im, 2000))
 
@@ -212,7 +220,7 @@ caption(im, "STEP 0 — BIT-IDENTICAL", "recovered = 1",
         "the starting rod, exactly · no snapshot was ever taken by the kernel")
 frames.append((im, 2100))
 
-frames.append((card(["300,000 steps there and back.",
+frames.append((card([f"{STEPS:,} steps there and back.",
                       "max|Δ| 0 · 0 garbage bits · 4,664 gates"],
                      "ANASTASIS · reversible molecular dynamics"), 2600))
 

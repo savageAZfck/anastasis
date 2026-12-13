@@ -3,6 +3,7 @@
 COYOTE  ?= coyote-apple
 MODEL   ?= src/hp2d.cy
 MODEL3D ?= src/hp3d.cy
+MODEL3DA ?= src/hp3d_anneal.cy
 MODEL4  ?= src/nbody.cy
 MODEL5  ?= src/chain.cy
 MODEL6  ?= src/cipher.cy
@@ -23,11 +24,11 @@ SCALE_LANES ?= 1000000
 SCALE_STEPS ?= 10000
 SCALE_THREADS ?= 8
 
-.PHONY: all prove prove3d prove4 prove5 prove6 prove7 prove8 prove9 prove10 prove11 prove12 prove13 prove14 prove15 prove16 prove17 prove18 \
-        run run3d run4 run5 run6 run7 scale scale-full \
+.PHONY: all prove prove3d prove3d_anneal prove4 prove5 prove6 prove7 prove8 prove9 prove10 prove11 prove12 prove13 prove14 prove15 prove16 prove17 prove18 \
+        run run3d run3d_anneal run4 run5 run6 run7 scale scale-full \
         tape verify-tape demo doctor \
-        emit emit3d emit4 emit5 emit6 therm therm3d therm4 therm5 therm6 \
-        cert cert3d cert4 cert5 cert6 verify verify3d verify4 verify5 verify6 \
+        emit emit3d emit3d_anneal emit4 emit5 emit6 therm therm3d therm3d_anneal therm4 therm5 therm6 \
+        cert cert3d cert3d_anneal cert4 cert5 cert6 verify verify3d verify3d_anneal verify4 verify5 verify6 \
         gen render import export seal-host verify-protein \
         gen9 run9 emit9 therm9 cert9 verify9 \
         gen10 run10 emit10 therm10 cert10 verify10 import10 export10 seal10 \
@@ -41,13 +42,16 @@ SCALE_THREADS ?= 8
         verify-offlattice \
         clean
 
-all: prove prove3d prove4 prove5 prove6 prove7 prove8 prove9 prove10 prove11 prove12 prove13 prove14 prove15 prove16 prove17 prove18
+all: prove prove3d prove3d_anneal prove4 prove5 prove6 prove7 prove8 prove9 prove10 prove11 prove12 prove13 prove14 prove15 prove16 prove17 prove18
 
 prove:
 	COYOTE=$(COYOTE) ./tests/prove.sh
 
 prove3d:
 	COYOTE=$(COYOTE) ./tests/prove3d.sh
+
+prove3d_anneal:
+	COYOTE=$(COYOTE) ./tests/prove3d_anneal.sh
 
 prove4:
 	COYOTE=$(COYOTE) ./tests/prove4.sh
@@ -136,6 +140,9 @@ run:
 run3d:
 	$(COYOTE) run $(MODEL3D) --cpu > run3d.txt
 
+run3d_anneal:
+	$(COYOTE) run $(MODEL3DA) --cpu > run3d_anneal.txt
+
 run4:
 	$(COYOTE) run $(MODEL4) --cpu > run4.txt
 
@@ -165,6 +172,9 @@ emit:
 emit3d:
 	$(COYOTE) rev_emit $(MODEL3D) -o netlists/hp3d.net.json
 
+emit3d_anneal:
+	$(COYOTE) rev_emit $(MODEL3DA) -o netlists/hp3d_anneal.net.json
+
 emit4:
 	$(COYOTE) rev_emit $(MODEL4) -o /tmp/nbody.net.json
 
@@ -179,6 +189,9 @@ therm:
 
 therm3d:
 	$(COYOTE) therm $(MODEL3D)
+
+therm3d_anneal:
+	$(COYOTE) therm $(MODEL3DA)
 
 therm4:
 	$(COYOTE) therm $(MODEL4)
@@ -195,6 +208,9 @@ cert:
 cert3d:
 	$(COYOTE) certify $(MODEL3D) -o certs/hp3d.cert.json
 
+cert3d_anneal:
+	$(COYOTE) certify $(MODEL3DA) -o certs/hp3d_anneal.cert.json
+
 cert4:
 	$(COYOTE) certify $(MODEL4) -o certs/nbody.cert.json
 
@@ -209,6 +225,9 @@ verify:
 
 verify3d:
 	$(COYOTE) certify --check certs/hp3d.cert.json
+
+verify3d_anneal:
+	$(COYOTE) certify --check certs/hp3d_anneal.cert.json
 
 verify4:
 	$(COYOTE) certify --check certs/nbody.cert.json

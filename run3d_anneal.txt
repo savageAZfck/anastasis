@@ -1,0 +1,78 @@
+progress 100000 -10 -1
+progress 200000 -10 -1
+progress 300000 -11 0
+progress 400000 -11 -4
+progress 500000 -11 -4
+progress 600000 -11 -4
+progress 700000 -11 -1
+progress 800000 -11 0
+progress 900000 -12 -3
+progress 1000000 -12 -3
+progress 1100000 -12 -8
+progress 1200000 -12 -11
+progress 1300000 -12 -8
+progress 1400000 -12 -8
+progress 1500000 -12 -3
+progress 1600000 -13 -9
+progress 1700000 -13 -10
+progress 1800000 -13 -10
+progress 1900000 -13 -11
+progress 2000000 -13 -10
+anastasis hp3d_anneal
+residues 21
+steps 2000000
+seed 123456789
+final_pos 528405730391294237
+final_energy -10
+best_pos 38898007695283540
+best_energy -13
+best_step 1592176
+accepted 938064
+accepted_pivot 573739
+accepted_corner 257635
+accepted_end 106690
+rewind_to_best 1
+recovered 1
+coord 0 0 0 0
+best_coord 0 0 0 0
+coord 1 0 0 -1
+best_coord 1 0 0 1
+coord 2 0 -1 -1
+best_coord 2 0 1 1
+coord 3 0 -1 0
+best_coord 3 0 1 0
+coord 4 1 -1 0
+best_coord 4 0 2 0
+coord 5 2 -1 0
+best_coord 5 0 2 -1
+coord 6 2 0 0
+best_coord 6 0 1 -1
+coord 7 3 0 0
+best_coord 7 -1 1 -1
+coord 8 3 1 0
+best_coord 8 -2 1 -1
+coord 9 2 1 0
+best_coord 9 -2 0 -1
+coord 10 2 2 0
+best_coord 10 -2 0 -2
+coord 11 1 2 0
+best_coord 11 -1 0 -2
+coord 12 1 1 0
+best_coord 12 -1 0 -1
+coord 13 1 0 0
+best_coord 13 0 0 -1
+coord 14 1 0 1
+best_coord 14 0 -1 -1
+coord 15 0 0 1
+best_coord 15 0 -1 0
+coord 16 0 1 1
+best_coord 16 -1 -1 0
+coord 17 0 1 0
+best_coord 17 -1 0 0
+coord 18 0 2 0
+best_coord 18 -2 0 0
+coord 19 0 2 -1
+best_coord 19 -2 1 0
+coord 20 0 1 -1
+best_coord 20 -1 1 0
+✓ organism returned 1
