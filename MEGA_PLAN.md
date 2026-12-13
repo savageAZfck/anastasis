@@ -40,7 +40,7 @@ Reverse-time adjoint gradients for elastic-network gains via uncall
 replay (constant memory), verified against finite differences in
 Coyote; training loop itself uncallable. Harness + cert. Commit + push.
 
-## P5 — DONE Blind trajectory service (anastasis + coyote-apple)
+## P5 — DONE (6c9dd99) DONE Blind trajectory service (anastasis + coyote-apple)
 Garbled multi-step MD trajectory via enc_rev: labels-only forward,
 label-space unlearn, signed result. Certify. Commit + push.
 
@@ -66,3 +66,12 @@ force-parameter update via mil_spec mutable weights. Commit + push.
 README.md (anastasis) + coyote-apple README refresh; docs/ updates;
 whitepaper v4 in ~/Documents covering P0-P9 with measured numbers.
 Commit + push. Desktop copies of all videos.
+
+## P11 — Production biomedicine engine — DONE
+Sequence-derived FF (universal bonds, SS angle springs, LJ sigma=5500,
+screened Coulomb), Andersen tape thermostat, blind fold + refinement +
+ensemble with exact per-phase rewind. Measured: blind RMSD 75.3A
+(collapsed wrong topology, honest), refined 3.0->7.0A (shallow basin),
+KE temp calibrated, corr=0 diagnosed (1L2Y zeroed B-factors + formula
+overflow fix unit-verified). prove_prod 19/19. md_step gate-unsupported
+documented. Generator: tools/gen_prod.rs (Rust), engine: src/prod_md.cy.

@@ -25,7 +25,7 @@ SCALE_LANES ?= 1000000
 SCALE_STEPS ?= 10000
 SCALE_THREADS ?= 8
 
-.PHONY: all prove prove3d prove3d_anneal prove_ff prove_fork prove_blind prove4 prove5 prove6 prove7 prove8 prove9 prove10 prove11 prove12 prove13 prove14 prove15 prove16 prove17 prove18 \
+.PHONY: all prove prove3d prove3d_anneal prove_ff prove_fork prove_blind prove_prod prove4 prove5 prove6 prove7 prove8 prove9 prove10 prove11 prove12 prove13 prove14 prove15 prove16 prove17 prove18 \
         run run3d run3d_anneal run4 run5 run6 run7 scale scale-full \
         tape verify-tape demo doctor \
         emit emit3d emit3d_anneal emit4 emit5 emit6 therm therm3d therm3d_anneal therm4 therm5 therm6 \
@@ -43,7 +43,7 @@ SCALE_THREADS ?= 8
         verify-offlattice \
         clean
 
-all: prove prove3d prove3d_anneal prove_ff prove_fork prove_blind prove4 prove5 prove6 prove7 prove8 prove9 prove10 prove11 prove12 prove13 prove14 prove15 prove16 prove17 prove18
+all: prove prove3d prove3d_anneal prove_ff prove_fork prove_blind prove_prod prove4 prove5 prove6 prove7 prove8 prove9 prove10 prove11 prove12 prove13 prove14 prove15 prove16 prove17 prove18
 
 prove:
 	COYOTE=$(COYOTE) ./tests/prove.sh
@@ -62,6 +62,9 @@ prove_fork:
 
 prove_blind:
 	COYOTE=$(COYOTE) ./tests/prove_blind.sh
+
+prove_prod:
+	COYOTE=$(COYOTE) ./tests/prove_prod.sh
 
 prove4:
 	COYOTE=$(COYOTE) ./tests/prove4.sh

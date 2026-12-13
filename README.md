@@ -68,6 +68,7 @@ harnesses grep for all of these properties on every run.
 | `src/fork_replay.cy` | Counterfactual fork-replay | Fork at 50k steps; ×4-weighted contact branch diverges 16/20 bonds and wins on stock energy (−7 vs −3); both branches rewind to the fork exactly |
 | `src/ff_train.cy` | Reversible force-field training (Greener-style reverse-time adjoint) | 120 epochs over an 8-bead elastic network (26 springs): loss 7,676,548 → 2,452 (best), gains converge toward teacher, episode unlearned bit-exact · revcheck Δ0 both kernels |
 | `src/blind_md.cy` | Blind trajectory service (Yao-garbled MD) | traj16 = 138,444,416 gates / 0 garbage; traj4 garbled: faithful + inverse-label recovery, **0 collisions in 373,933,376 wrong-key probes** · evaluator never sees plaintext |
+| `src/prod_md.cy` (`tools/gen_prod.rs`) | Production MD engine: sequence-derived FF (universal bonds, LJ contacts, screened Coulomb, SS angle springs), Andersen tape thermostat | Blind fold collapses (Rg 21.8→~5Å, RMSD 75Å wrong topology — honest); refinement 3.0→7.0Å (shallow basin); ensemble KE ≈127K at σ_ENS setpoint; **all phases rewind bit-exact** · revcheck Δ0; md_step gate-unsupported (documented) |
 | `src/trp_cage.cy` | Trp-cage folded from a real FASTA sequence | best fold + exact rewind, PDB export bound by certificate hash |
 | `src/nbody.cy` | 9-body mass-spring membrane | 10,000 forward + 10,000 backward · 3,946,682 gates |
 | `src/chain.cy` | 16-bead coarse-grained polymer | 10,000 forward + 10,000 backward · 26,541,792 gates |
