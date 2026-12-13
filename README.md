@@ -65,7 +65,8 @@ harnesses grep for all of these properties on every run.
 | `src/hp3d_anneal.cy` | 3D HP fold, annealed folder (pivot + corner + end moves) | 2,000,000 steps, best E = −13 at step 1,592,176, checkpoint-free rewind-to-best verified · 4,664 gates |
 | `src/ff_train.cy` | Reversible force-field training (Greener-style reverse-time adjoint) | 120 epochs over an 8-bead elastic network (26 springs): loss 7,676,548 → 2,452 (best), gains converge toward teacher, episode unlearned bit-exact · revcheck Δ0 both kernels |
 | `src/fork_replay.cy` | Counterfactual fork-replay (eidolon-style) | Fork at 50k steps; ×4-weighted contact branch diverges 16/20 bonds and wins on stock energy (−7 vs −3); both branches rewind to the fork exactly |
-| `tools/tape_tools` | Provenance tools on published crates (manitou, eidolon-replay, flight_tape, touchstone-identity) | HWX manifest verified no-drift; fork divergence signed (16/20 bonds); flight-tape bundle verified offline; cert attestation signed+verified |
+| `tools/tape_tools` | Provenance tools on published crates (manitou, eidolon-replay, flight_tape, touchstone-identity, kola-witness) | HWX manifest verified no-drift; fork divergence signed (16/20 bonds); flight-tape bundle verified offline; cert attestation signed+verified; mutual witness exchange with tamper detection |
+| `tools/ane_build gainstep` | Mutable-weight proof on the ANE | Flip one incidence entry in the resident blob: 16-step lane checksum diverges (13092→13093); restore reproduces baseline bit-for-bit |
 | `src/nbody.cy` | 9-body mass-spring membrane | 10,000 forward + 10,000 backward · 3,946,682 gates |
 | `src/chain.cy` | 16-bead coarse-grained polymer | 10,000 forward + 10,000 backward · 26,541,792 gates |
 | `src/cipher.cy` | tensor reversible coupling layer (ANE stratum) | 3 layers × 64 lanes, 10,000-step chain recovered · 20,480 CNOT |

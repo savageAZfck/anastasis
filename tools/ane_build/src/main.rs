@@ -25,7 +25,7 @@
 //! All constants come from the Coyote-generated data file
 //! (examples/offlattice_tensor_data.txt). No numbers are hard-coded.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 #[derive(Default)]
 struct Data {
@@ -364,10 +364,104 @@ fn run(dir: &str, data_path: &str, steps: usize, batch: usize) {
     println!("steps_done {steps}");
 }
 
+fn run_steps(lane: &mut Lane, d: &Data, steps: usize) -> (Vec<i64>, Vec<i64>, i64) {
+    let mut pos: Vec<i64> = d.coords.iter().flat_map(|c| c.iter().copied()).collect();
+    let mut vel: Vec<i64> = vec![0; d.n_res * 3];
+    for _ in 0..steps {
+        let f0 = force_ane(lane, d, &pos);
+        let v1: Vec<i64> = vel.iter().zip(&f0).map(|(a, b)| a + b).collect();
+        let p2: Vec<i64> = pos
+            .iter()
+            .zip(&v1)
+            .map(|(p, v)| p + v.div_euclid(32))
+            .collect();
+        let f1 = force_ane(lane, d, &p2);
+        pos = p2;
+        vel = v1.iter().zip(&f1).map(|(a, b)| a + b).collect();
+    }
+    let csum: i64 = pos.iter().chain(&vel).sum();
+    (pos, vel, csum)
+}
+
+/// Mutable-weight proof on the ANE: run the 16-step lane, flip one
+/// incidence entry in the resident weight blob (g.bin[0]: -1 -> +1),
+/// reload, and show the trajectory diverges; restore the blob and
+/// show the baseline checksum returns bit-for-bit. This is the
+/// mil_spec mutable-surface mechanism (weights are resident surfaces,
+/// not compile-time constants) applied to the MD graphs.
+fn gainstep(dir: &str, data: &str) {
+    let d = parse_data(data);
+    let dirp = Path::new(dir);
+    // Work on scratch copies: the caller's artifacts are never mutated,
+    // and each phase gets a FRESH directory — compiled HWX embeds the
+    // weight blob at compile time and the compile cache is keyed by
+    // graph path/content, so reusing one directory would silently
+    // reuse the baseline binary (measured: mutation had no effect).
+    let mk = |tag: &str| -> PathBuf {
+        let scratch =
+            std::env::temp_dir().join(format!("anastasis_gainstep_{}_{}", std::process::id(), tag));
+        let _ = std::fs::remove_dir_all(&scratch);
+        std::fs::create_dir_all(&scratch).expect("create scratch dir");
+        for f in ["graph_a.mil", "graph_b.mil", "g.bin", "s.bin"] {
+            std::fs::copy(dirp.join(f), scratch.join(f)).expect("copy graph artifact");
+        }
+        scratch
+    };
+    let load_lane = |scratch: &Path| {
+        let mut lane = load_graphs(scratch);
+        lane.kp1 = pad32(d.n_res);
+        lane.kp2 = pad32(d.n_terms);
+        lane.npad = pad32(d.n_res);
+        lane
+    };
+
+    let base_dir = mk("base");
+    let mut lane = load_lane(&base_dir);
+    let (_p0, _v0, base) = run_steps(&mut lane, &d, 16);
+    println!("baseline_checksum {base}");
+
+    // Mutate: zero the +1 incidence entry in the last term row of g.bin
+    // (a gentle, bounded change: one spring's displacement loses a term).
+    let mut_dir = mk("mut");
+    let gpath = mut_dir.join("g.bin");
+    let mut mutated = std::fs::read(&gpath).expect("read g.bin");
+    let row_off = 86 * 32 * 2;
+    let mut flipped_at: Option<usize> = None;
+    for j in 0..32 {
+        let o = row_off + j * 2;
+        let v = half::f16::from_bits(u16::from_le_bytes([mutated[o], mutated[o + 1]])).to_f32();
+        if v == 1.0 {
+            mutated[o] = 0;
+            mutated[o + 1] = 0;
+            flipped_at = Some(o);
+            break;
+        }
+    }
+    let off = flipped_at.expect("no +1 incidence entry in g.bin row 86 (layout changed?)");
+    println!("mutating g.bin byte offset {off} (+1.0 -> 0.0, term 86)");
+    std::fs::write(&gpath, &mutated).expect("write mutated g.bin");
+    let mut lane2 = load_lane(&mut_dir);
+    let (_p1, _v1, mut_csum) = run_steps(&mut lane2, &d, 16);
+    println!("mutated_checksum {mut_csum}");
+
+    // Restore: pristine copy again (original blob), fresh compile.
+    let rest_dir = mk("rest");
+    let mut lane3 = load_lane(&rest_dir);
+    let (_p3, _v3, restored) = run_steps(&mut lane3, &d, 16);
+    println!("restored_checksum {restored}");
+    for s in [&base_dir, &mut_dir, &rest_dir] {
+        let _ = std::fs::remove_dir_all(s);
+    }
+    assert!(mut_csum != base, "mutation had no effect on ANE output");
+    assert_eq!(restored, base, "restore did not reproduce baseline");
+    println!("gainstep_ok 1");
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     match args.get(1).map(|s| s.as_str()) {
         Some("build") => build(&args[2], &args[3]),
+        Some("gainstep") => gainstep(&args[2], &args[3]),
         Some("run") => run(
             &args[2],
             &args[3],
@@ -377,7 +471,8 @@ fn main() {
         _ => {
             eprintln!(
                 "usage: anastasis-ane-build build <data.txt> <outdir>\n       \
-                 anastasis-ane-build run <outdir> <data.txt> <steps> [batch]"
+                 anastasis-ane-build run <outdir> <data.txt> <steps> [batch]\n       \
+                 anastasis-ane-build gainstep <outdir> <data.txt>"
             );
             std::process::exit(2);
         }

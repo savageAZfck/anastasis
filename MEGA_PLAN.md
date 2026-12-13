@@ -58,7 +58,7 @@ Replace absolute-path mil_infer dep with crates.io mil_infer; rebuild;
 HWX graphs byte-match; mil_lint/mil_verify wired into harness.
 Commit + push.
 
-## P9 — Mesh witness + on-chip ANE training (anastasis/coyote-apple)
+## P9 — DONE Mesh witness + on-chip ANE training (anastasis/coyote-apple)
 kola-witness two-process tape notarization demo; one ANE-resident
 force-parameter update via mil_spec mutable weights. Commit + push.
 

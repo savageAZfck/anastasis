@@ -55,8 +55,10 @@ dependencies = [
  "eidolon-replay",
  "flight_tape",
  "hex",
+ "kola-witness",
  "manitou",
  "serde_json",
+ "sha2",
  "touchstone-core",
  "touchstone-identity",
 ]
@@ -786,6 +788,20 @@ dependencies = [
  "cfg-if",
  "futures-util",
  "wasm-bindgen",
+]
+
+[[package]]
+name = "kola-witness"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ed880b8b9588a5f9ff11d1300fbe13138496168fbb26a60487524dfbf83659d2"
+dependencies = [
+ "ed25519-dalek",
+ "hex",
+ "rand",
+ "serde",
+ "serde_json",
+ "sha2",
 ]
 
 [[package]]
