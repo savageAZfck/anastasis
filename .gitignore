@@ -34,3 +34,6 @@ run16.txt
 netlists/offlattice_tensor_rev12.net.json
 run13.txt
 netlists/offlattice_tensor12.net.json
+
+# tape_tools build artifacts
+tools/tape_tools/target/

@@ -16,26 +16,26 @@ whitepaper in ~/Documents (new versioned file).
 - [x] Makefile family (prove3d_anneal, cert/run/emit/therm/verify3d_anneal),
       README row, docs/ANASTASIS.md note
 - [x] showcase video re-rendered from annealed trajectory (demo/)
-- [ ] tests/prove3d_anneal.sh full pass (running)
-- [ ] run3d_anneal.txt artifact; anastasis commit + push
+- [x] tests/prove3d_anneal.sh full pass (29/29)
+- [x] run3d_anneal.txt artifact; anastasis commit + push (d422daa)
 
-## P1 — Ballistic computer (coyote-apple)
+## P1 — DONE (7093061) Ballistic computer (coyote-apple)
 Fredkin-Toffoli conservative logic as a reversible lattice gas:
 head-on collision rotation, diagonal move, doubled-state bijection,
 uncall rewind. Verify: roundtrip, ball-count conservation, designed
 collision event. Video. Commit + push coyote-apple.
 
-## P2 — Reversible-Mind capstone (coyote-apple)
+## P2 — DONE (608a9e1) Reversible-Mind capstone (coyote-apple)
 REVERSIBLE.md Phase 8: coupling-block transformer mind trained by a
 rev host fn optimizer step; 10k-step episode uncalled to bit-identical
 birth weights; revcheck + gate count; tamper beat; video. Commit + push.
 
-## P3 — Adiabatic simulator (coyote-apple Rust)
+## P3 — DONE (2d606e9) Adiabatic simulator (coyote-apple Rust)
 `coyote-apple adiabatic <netlist.json>`: power-clock energy-recovery
 simulation over real rev_emit netlists; recovery factors vs clock
 period; Ice-River-class comparison (1.77x/1.41x published). Commit + push.
 
-## P4 — Greener-style reversible FF training (anastasis)
+## P4 — DONE (anastasis e9e57a6) Greener-style reversible FF training (anastasis)
 Reverse-time adjoint gradients for elastic-network gains via uncall
 replay (constant memory), verified against finite differences in
 Coyote; training loop itself uncallable. Harness + cert. Commit + push.
@@ -44,16 +44,16 @@ Coyote; training loop itself uncallable. Harness + cert. Commit + push.
 Garbled multi-step MD trajectory via enc_rev: labels-only forward,
 label-space unlearn, signed result. Certify. Commit + push.
 
-## P6 — Counterfactual fork-replay (anastasis, eidolon-replay crate)
+## P6 — DONE (f446ae6) Counterfactual fork-replay (anastasis, eidolon-replay crate)
 Fork tape at step k under altered force constant; replay; signed
 divergence certificate. Commit + push.
 
-## P7 — Tape v2, manifests, signing (anastasis tools/)
+## P7 — DONE (this commit) Tape v2, manifests, signing (anastasis tools/)
 flight_tape witness bundles for new tapes; manitou manifests for
 safetensors/HWX blobs; touchstone-identity Secure-Enclave signing of
 cert/tapes. Commit + push.
 
-## P8 — Published mil crates (anastasis tools/ane_build)
+## P8 — Published mil crates (anastasis tools/ane_build) — DONE (c6fe970)
 Replace absolute-path mil_infer dep with crates.io mil_infer; rebuild;
 HWX graphs byte-match; mil_lint/mil_verify wired into harness.
 Commit + push.

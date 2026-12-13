@@ -321,6 +321,15 @@ build12:
 	sed "s|@MIL_SPEC_DIR@|$(MIL_SPEC_DIR)|" tools/ane_build/Cargo.toml.in > tools/ane_build/Cargo.toml
 	cd tools/ane_build && PATH="$$HOME/.cargo/bin:$$PATH" cargo build --release --quiet
 
+tape_tools:
+	cd tools/tape_tools && PATH="$$HOME/.cargo/bin:$$PATH" cargo build --release --quiet
+
+tape_manifest: tape_tools
+	tools/tape_tools/target/release/anastasis-tape-tools manifest models/hwx anastasis-hwx -o manifests/models-hwx.manifest.json
+
+tape_verify: tape_tools
+	tools/tape_tools/target/release/anastasis-tape-tools verify-manifest models/hwx manifests/models-hwx.manifest.json
+
 run12:
 	$(MAKE) build12
 	tools/ane_build/target/release/anastasis-ane-build build examples/offlattice_tensor_data.txt models/hwx

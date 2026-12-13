@@ -1,0 +1,18 @@
+[package]
+name = "anastasis-tape-tools"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+flight_tape = "0.1"
+eidolon_replay = { package = "eidolon-replay", version = "0.1" }
+manitou = "0.2"
+touchstone-identity = "0.3"
+touchstone-core = "0.3"
+ed25519-dalek = "2"
+serde_json = "1"
+hex = "0.4"
+chrono = "0.4"
+
+[profile.release]
+opt-level = 2
