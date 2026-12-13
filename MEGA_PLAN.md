@@ -40,7 +40,7 @@ Reverse-time adjoint gradients for elastic-network gains via uncall
 replay (constant memory), verified against finite differences in
 Coyote; training loop itself uncallable. Harness + cert. Commit + push.
 
-## P5 — Blind trajectory service (anastasis + coyote-apple)
+## P5 — DONE Blind trajectory service (anastasis + coyote-apple)
 Garbled multi-step MD trajectory via enc_rev: labels-only forward,
 label-space unlearn, signed result. Certify. Commit + push.
 
@@ -62,7 +62,7 @@ Commit + push.
 kola-witness two-process tape notarization demo; one ANE-resident
 force-parameter update via mil_spec mutable weights. Commit + push.
 
-## P10 — Docs redo (final)
+## P10 — DONE Docs redo (final)
 README.md (anastasis) + coyote-apple README refresh; docs/ updates;
 whitepaper v4 in ~/Documents covering P0-P9 with measured numbers.
 Commit + push. Desktop copies of all videos.

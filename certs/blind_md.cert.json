@@ -1,0 +1,238 @@
+{
+  "built": 1797180279,
+  "claims": {
+    "cert_sha256": "7c09c5bd23ce9d9a1d96bc3218d21405b23901e9848711d864fdd2162020c637",
+    "commitments": {
+      "cpu_reference": "cycert-v1",
+      "silicon": "cycert-v1",
+      "silicon_replay": "cycert-v1"
+    },
+    "compiles": {
+      "held": true
+    },
+    "differential_privacy": {
+      "held": true,
+      "note": "no @dp declared",
+      "releases": []
+    },
+    "encrypted_reversible": {
+      "held": true,
+      "note": "no @enc declared"
+    },
+    "gate_reversible": {
+      "erasure": {
+        "garbage_bits": 0,
+        "landauer_floor_joules": 0.0,
+        "note": "uncompute is free; floor applies only to residual ancilla garbage at forward exit",
+        "temperature_k": 300.0
+      },
+      "functions": [
+        {
+          "error": null,
+          "garbage_bits": 0,
+          "gates": 8655656,
+          "landauer_floor_joules": 0.0,
+          "name": "step_b",
+          "netlist_sha256": "2e3e9050f92e7029537e97e092651fa5e78dcf18435f04dadc7fef85be9c5c43",
+          "supported": true,
+          "verified": true
+        },
+        {
+          "error": null,
+          "garbage_bits": 0,
+          "gates": 138444416,
+          "landauer_floor_joules": 0.0,
+          "name": "traj16",
+          "netlist_sha256": "8f6f4760428e7d34953ec09e40b8093e74c62fcfaac02b3ae04e160855f7dc08",
+          "supported": true,
+          "verified": true
+        },
+        {
+          "error": null,
+          "garbage_bits": 0,
+          "gates": 34613408,
+          "landauer_floor_joules": 0.0,
+          "name": "traj4",
+          "netlist_sha256": "2d224040e2cf982bd8873ebc8a088f487b2955a74c91d15105aff344d049df4c",
+          "supported": true,
+          "verified": true
+        }
+      ],
+      "gates": 181713480,
+      "held": true,
+      "supported": 3,
+      "unsupported": 0
+    },
+    "legacy_port": {
+      "held": true,
+      "note": "no @port declared"
+    },
+    "lineage_carrying": {
+      "held": true,
+      "note": "no @lineage declared"
+    },
+    "model_artifact": {
+      "held": true,
+      "note": "no @model declared"
+    },
+    "noninterference": {
+      "functions": [
+        {
+          "declassified": false,
+          "held": true,
+          "name": "main",
+          "reads_secret": false,
+          "return": "public",
+          "sink": true,
+          "violations": 0
+        },
+        {
+          "declassified": false,
+          "held": true,
+          "name": "step_b",
+          "reads_secret": false,
+          "return": "public",
+          "sink": false,
+          "violations": 0
+        },
+        {
+          "declassified": false,
+          "held": true,
+          "name": "traj16",
+          "reads_secret": false,
+          "return": "public",
+          "sink": false,
+          "violations": 0
+        },
+        {
+          "declassified": false,
+          "held": true,
+          "name": "traj4",
+          "reads_secret": false,
+          "return": "public",
+          "sink": false,
+          "violations": 0
+        }
+      ],
+      "held": true,
+      "lattice": "public ⊑ secret",
+      "note": "no secret reaches an observable channel without an audited declassification",
+      "releases": [],
+      "secrets": {
+        "args": {},
+        "params": [],
+        "state": []
+      },
+      "sinks": {
+        "builtins": [
+          "print",
+          "witness",
+          "write_file",
+          "ckpt",
+          "migrate",
+          "die",
+          "cortex_ask"
+        ],
+        "functions": {
+          "declared": [],
+          "default": [
+            "main"
+          ]
+        }
+      },
+      "tensor_functions": [],
+      "violations": []
+    },
+    "parity": {
+      "cpu_return": "1",
+      "cpu_witness": 0,
+      "held": true,
+      "silicon_return": "1",
+      "silicon_witness": 0
+    },
+    "replay_determinism": {
+      "held": true
+    },
+    "reversible": {
+      "held": true,
+      "pairs": {
+        "step_b ↔ step_b_inv": {
+          "held": true,
+          "max_diff": 0.0
+        },
+        "traj16 ↔ traj16_inv": {
+          "held": true,
+          "max_diff": 0.0
+        },
+        "traj4 ↔ traj4_inv": {
+          "held": true,
+          "max_diff": 0.0
+        }
+      },
+      "tol": 0.0
+    },
+    "reversible_training": {
+      "chains": [
+        {
+          "ctx_per_step": 0,
+          "forward": "step_b",
+          "held": true,
+          "inverse": "step_b_inv",
+          "max_diff": 0.0,
+          "steps": 8,
+          "stratum": "host",
+          "tape_values": 0
+        },
+        {
+          "ctx_per_step": 0,
+          "forward": "traj16",
+          "held": true,
+          "inverse": "traj16_inv",
+          "max_diff": 0.0,
+          "steps": 8,
+          "stratum": "host",
+          "tape_values": 0
+        },
+        {
+          "ctx_per_step": 0,
+          "forward": "traj4",
+          "held": true,
+          "inverse": "traj4_inv",
+          "max_diff": 0.0,
+          "steps": 8,
+          "stratum": "host",
+          "tape_values": 0
+        }
+      ],
+      "held": true,
+      "note": "inv^N ∘ f^N = id — the training run is a bijection",
+      "steps": 8
+    },
+    "session_types": {
+      "held": true,
+      "note": "no @session declared"
+    },
+    "thermodynamic_budget": {
+      "gate_measured": true,
+      "held": true,
+      "measured": {
+        "garbage_bits": 0,
+        "gates": 181713480,
+        "landauer_floor_joules": 0.0
+      },
+      "note": "no @budget declared"
+    },
+    "translation_validation": {
+      "held": true,
+      "note": "no @xlate declared"
+    }
+  },
+  "program": "src/blind_md.cy",
+  "program_sha256": "438a6c255d5695d635d44112aeb5b4a0439d7ce113757a53f4ab3e79e0b6fdae",
+  "spec": "cycert/0.1",
+  "toolchain": {
+    "crate": "coyote-apple",
+    "version": "0.1.0"
+  },
+  "verdict": "CERTIFIED"
+}

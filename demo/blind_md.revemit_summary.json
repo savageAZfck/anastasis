@@ -1,0 +1,10 @@
+{
+  "spec": "anastasis-blind-revemit-summary/1",
+  "source": "coyote-apple rev_emit src/blind_md.cy (standalone emission; full netlist JSON is GB-scale and not committed)",
+  "functions": [
+    { "name": "step_b", "gates": 8655656, "garbage_bits_max": 0, "landauer_floor_joules": 0.0 },
+    { "name": "traj16", "gates": 138444416, "garbage_bits_max": 0, "landauer_floor_joules": 0.0 }
+  ],
+  "verdict": "pass",
+  "note": "traj4 (34,613,408 gates) is garbled live by tests/prove_blind.sh via enc_rev; traj16 garbling exceeds this machine's RAM (measured kill) and is proven by gate emission here plus step/prefix garbling."
+}
