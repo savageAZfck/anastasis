@@ -151,7 +151,6 @@ fn force_terms(names: &[String], x: &X) -> ([i64; 4], Vec<[f64; 3]>) {
     // returns per-atom fragility counts and unclamped net force
     let n = names.len();
     let mut f = vec![[0.0f64; 3]; n];
-    let mut pull_f = vec![[0.0f64; 3]; n];
     let mut counts = [0i64; 4];
     let nr = names_ref(names);
     let mut add = |i: usize, j: usize, r2: f64, ref2: f64, den: i64, tag: usize| {
@@ -201,17 +200,10 @@ fn force_terms(names: &[String], x: &X) -> ([i64; 4], Vec<[f64; 3]>) {
             }
         }
     }
-    for i in 0..n {
-        for c in 0..3 {
-            f[i][c] += pull_f[i][c];
-        }
-    }
     (counts, f)
 }
 
 fn kick(names: &[String], x: &X, v: &mut Vec<[i64; 3]>) {
-    let n0 = x.len();
-    let mut dv = vec![[0i64; 3]; n0];
     let mut bump = |i: usize, j: usize, r2: i64, ref2: i64, den: i64| {
         let k = r2 - ref2;
         for c in 0..3 {
@@ -245,11 +237,6 @@ fn kick(names: &[String], x: &X, v: &mut Vec<[i64; 3]>) {
                     bump(i, j, r2, RIN2, RIN_DEN);
                 }
             }
-        }
-    }
-    for i in 0..n0 {
-        for c in 0..3 {
-            v[i][c] += dv[i][c];
         }
     }
 }
@@ -689,11 +676,10 @@ fn main() {
                 }
                 if step % (steps / 12).max(1) == 0 || step + 1 == steps + hold {
                     let n = names.len();
-                    let (mut sw, mut cnt) = (0i64, 0i64);
+                    let mut sw = 0i64;
                     for i in 0..n {
                         for j in i + 5..n {
                             if d2(&x, i, j) <= 64_000_000.0 {
-                                cnt += 1;
                                 sw += contact_weight(&names[i], &names[j]);
                             }
                         }
