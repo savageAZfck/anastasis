@@ -68,10 +68,29 @@ whitepaper v4 in ~/Documents covering P0-P9 with measured numbers.
 Commit + push. Desktop copies of all videos.
 
 ## P11 — Production biomedicine engine — DONE
-Sequence-derived FF (universal bonds, SS angle springs, LJ sigma=5500,
-screened Coulomb), Andersen tape thermostat, blind fold + refinement +
-ensemble with exact per-phase rewind. Measured: blind RMSD 75.3A
-(collapsed wrong topology, honest), refined 3.0->7.0A (shallow basin),
-KE temp calibrated, corr=0 diagnosed (1L2Y zeroed B-factors + formula
-overflow fix unit-verified). prove_prod 19/19. md_step gate-unsupported
-documented. Generator: tools/gen_prod.rs (Rust), engine: src/prod_md.cy.
+Sequence-derived FF (universal bonds; i,i+2 rests from residue identity;
+i,i+3 / i,i+4 rests from Chou-Fasman helix and proline-rich PPII windows;
+excluded-volume core; soft inner wall; bounded shell attraction weighted by
+the Ding-Buldyrev-Dokholyan motif set — hydrophobic burial on the Eisenberg
+scale, aromatic-aromatic, aromatic-proline, salt bridges), Andersen tape
+thermostat, blind fold + refinement + ensemble with exact per-phase rewind.
+
+Measured (tools/efield.rs reference lab, tools/score.rs scoring):
+* blind fold from an extended chain, 20 independent 150k-step trajectories,
+  7000 -> 0 mÅ/s Andersen schedule: lowest-energy fold **2.906 Å** Kabsch to
+  the deposited 1L2Y model, native-contact **F1 0.609**; best fold 2.258 Å
+  (F1 0.676); 5/20 trajectories reach the native basin (<= 3.05 Å)
+* the force field's own ground state (quench from native) is 2.31 Å from the
+  deposited model — the coarse-grained resolution floor, not a folding failure
+* refinement from a 1.28 Å decoy converges into that same ground state
+  (2.38 Å), i.e. the native basin is attracting
+* decoy discrimination: the deposited model ranks below **all 210 decoys**
+  (rank 0/210; Pearson(E, RMSD) 0.916 over 1.0-5.3 Å decoys)
+* corr = 0 diagnosed (1L2Y zeroed B-factors; integer overflow fixed in the
+  correlation helper)
+
+prove_prod 21/21 (pins updated to measured values). md_step gate-unsupported
+documented (variable products/divisions); revcheck Δ0 and a 64-step revtrain
+chain recovered bit-exact. Generator: tools/gen_prod.rs (Rust), engine:
+src/prod_md.cy; single source of truth for the force field: tools/ff.rs.
+

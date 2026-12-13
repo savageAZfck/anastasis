@@ -51,83 +51,125 @@ fn parse_pdb(path: &str) -> Vec<Residue> {
     out
 }
 
-fn is_hydrophobic(name: &str) -> bool {
-    matches!(name, "ALA" | "VAL" | "ILE" | "LEU" | "MET" | "PHE" | "TRP" | "TYR" | "CYS" | "PRO")
-}
+include!("ff.rs");
 
-// Chou-Fasman propensities x100 (generic literature values, sequence-only).
-fn propensities(name: &str) -> (i64, i64) {
-    match name {
-        "ALA" => (142, 83), "ARG" => (98, 93), "ASN" => (67, 89), "ASP" => (101, 54),
-        "CYS" => (70, 119), "GLN" => (111, 110), "GLU" => (151, 37), "GLY" => (57, 75),
-        "HIS" => (100, 87), "ILE" => (108, 160), "LEU" => (121, 130), "LYS" => (116, 74),
-        "MET" => (145, 105), "PHE" => (113, 138), "PRO" => (57, 55), "SER" => (77, 75),
-        "THR" => (83, 119), "TRP" => (108, 137), "TYR" => (69, 147), "VAL" => (106, 170),
-        _ => (100, 100),
-    }
-}
-
-// Secondary-structure class per residue from sequence windows: 0=C, 1=H, 2=E.
-fn classify(res: &[Residue]) -> Vec<i64> {
-    let n = res.len();
-    (0..n)
-        .map(|i| {
-            let lo = i.saturating_sub(1);
-            let hi = ((i + 3).min(n)) as i64;
-            let (mut pa, mut pb, mut cnt) = (0i64, 0i64, 0i64);
-            for k in lo..hi as usize {
-                let (a, b) = propensities(&res[k].name);
-                pa += a;
-                pb += b;
-                cnt += 1;
-            }
-            let (pa, pb) = (pa / cnt, pb / cnt);
-            if pa > 105 && pa >= pb {
-                1
-            } else if pb > 105 && pb > pa {
-                2
-            } else {
-                0
-            }
-        })
-        .collect()
-}
-
-fn charge(name: &str) -> i64 {
-    match name {
-        "LYS" | "ARG" | "HIS" => 1,
-        "ASP" | "GLU" => -1,
-        _ => 0,
-    }
-}
-
-fn eps_q8(a: &str, b: &str) -> i64 {
-    match (is_hydrophobic(a), is_hydrophobic(b)) {
-        (true, true) => 6144,
-        (false, false) => 3072,
-        _ => 1536,
-    }
-}
-
-// Force-field constants (tuned against the diagnostics the emitted
-// program prints: RMSD progress, max bond deviation, kinetic temp).
-const BOND_R0SQ: i64 = 14_440_000; // 3800^2
-const BOND_DEN: i64 = 20_000_000;
-const SIG2Q: i64 = 1_982_668_800_000; // 5500^2 * 65536
-const R2_MIN: i64 = 36_000_000; // (6000)^2 soft-core clamp
-const CUTOFF2: i64 = 196_000_000; // (14000)^2
-const COUL: i64 = 32_000_000;
-const STEPS_FOLD: i64 = 60000;
+// Integration / protocol constants.
+const STEPS_FOLD: i64 = 150000;
 const STEPS_REFINE: i64 = 8000;
 const STEPS_ENS: i64 = 8000;
 const BURN: i64 = 2000;
 const SIG_HOT: i64 = 7000;
-const SIG_300: i64 = 3000;
-const SIG_REFINE: i64 = 700;
+const SIG_300: i64 = 0;
+const SIG_REFINE: i64 = 300;
 const SIG_ENS: i64 = 1800;
 
+// ---- superposition-safe scoring helpers -------------------------------
+// RMSD is ONLY meaningful after removing rigid-body translation (and, for
+// publication, rotation). The program computes centroid-centered RMSD
+// (translation-free) at every diagnostic point, and emits final
+// coordinates so tools/score.rs can apply an exact Kabsch superposition.
+fn sum_st(n: usize, comp: &[&str], c: usize) -> String {
+    (0..n).map(|i| format!("st.{}{}", comp[c], i)).collect::<Vec<_>>().join(" + ")
+}
+fn sum_nat(n: usize, c: usize) -> String {
+    (0..n).map(|i| format!("nat[{}]", i * 3 + c)).collect::<Vec<_>>().join(" + ")
+}
+fn centered_sum(n: usize, comp: &[&str], sm: &[&str], nm: &[&str]) -> String {
+    let mut t = Vec::new();
+    for i in 0..n {
+        for c in 0..3 {
+            let a = format!("st.{}{}", comp[c], i);
+            let b = format!("nat[{}]", i * 3 + c);
+            t.push(format!(
+                "(({a} - {m}) - ({b} - {q})) * (({a} - {m}) - ({b} - {q}))",
+                a = a, m = sm[c], b = b, q = nm[c]
+            ));
+        }
+    }
+    t.join(" + ")
+}
+
+// Emit one harmonic spring (in r^2) between atoms i and j.  The kick is
+// applied to both velocities, then the workspace is restored so `wimp`
+// and `wr2` return to exactly zero (Bennett-uncomputation discipline).
+fn emit_spring(s: &mut String, comp: &[&str; 3], i: usize, j: usize, r0sq: i64, den: i64) {
+    writeln!(s, "    wr2 += (x{j} - x{i}) * (x{j} - x{i}) + (y{j} - y{i}) * (y{j} - y{i}) + (z{j} - z{i}) * (z{j} - z{i});").unwrap();
+    for c in 0..3 {
+        let cn = comp[c];
+        let vi = format!("v{}{}", cn, i);
+        let vj = format!("v{}{}", cn, j);
+        let dd = format!("{}{} - {}{}", cn, j, cn, i);
+        writeln!(s, "    wimp += ((wr2 - {}) * ({})) / {};", r0sq, dd, den).unwrap();
+        writeln!(s, "    if wimp > 4000 {{ {} += 4000; }} else {{ if wimp < 0 - 4000 {{ {} -= 4000; }} else {{ {} += wimp; }} fi (wimp < 0 - 4000); }} fi (wimp > 4000);", vi, vi, vi).unwrap();
+        writeln!(s, "    if wimp > 4000 {{ {} -= 4000; }} else {{ if wimp < 0 - 4000 {{ {} += 4000; }} else {{ {} -= wimp; }} fi (wimp < 0 - 4000); }} fi (wimp > 4000);", vj, vj, vj).unwrap();
+        writeln!(s, "    wimp -= ((wr2 - {}) * ({})) / {};", r0sq, dd, den).unwrap();
+    }
+    writeln!(s, "    wr2 -= (x{j} - x{i}) * (x{j} - x{i}) + (y{j} - y{i}) * (y{j} - y{i}) + (z{j} - z{i}) * (z{j} - z{i});").unwrap();
+}
+
+
+// Integer energy evaluator, same terms and constants as the force field.
+// Used only to rank independent blind trajectories (energy selection);
+// it never feeds back into the dynamics.
+fn emit_energy(s: &mut String, res: &[Residue]) {
+    let n = res.len();
+    let names: Vec<&str> = res.iter().map(|r| r.name.as_str()).collect();
+    let r2 = |i: usize, j: usize| {
+        format!(
+            "(s.x{j} - s.x{i}) * (s.x{j} - s.x{i}) + (s.y{j} - s.y{i}) * (s.y{j} - s.y{i}) + (s.z{j} - s.z{i}) * (s.z{j} - s.z{i})",
+        )
+    };
+    let term = |a: String, b: i64, den: i64| {
+        format!("((({}) - {}) * (({}) - {})) / {}", a, b, a, b, den)
+    };
+    writeln!(s, "host fn e_total(s: MD) -> i64 {{").unwrap();
+    writeln!(s, "    var e = 0;").unwrap();
+    for i in 0..n.saturating_sub(1) {
+        let j = i + 1;
+        writeln!(s, "    e += {};", term(r2(i, j), BOND_R0SQ, BOND_DEN)).unwrap();
+    }
+    for i in 0..n.saturating_sub(2) {
+        let j = i + 2;
+        let r0 = i2_rest3(&names[i], &names[i + 1], &names[i + 2]);
+        writeln!(s, "    e += {};", term(r2(i, j), r0 * r0, I2_DEN)).unwrap();
+    }
+    for i in 0..n.saturating_sub(3) {
+        let r0 = i3_rest(&names, i);
+        if r0 > 0 {
+            writeln!(s, "    e += {};", term(r2(i, i + 3), r0 * r0, I3_DEN)).unwrap();
+        }
+    }
+    for i in 0..n.saturating_sub(4) {
+        let r0 = i4_rest(&names, i);
+        if r0 > 0 {
+            writeln!(s, "    e += {};", term(r2(i, i + 4), r0 * r0, I4_DEN)).unwrap();
+        }
+    }
+    for i in 0..n {
+        for j in i + 4..n {
+            let q = r2(i, j);
+            writeln!(s, "    if {} < {} {{ e += {}; }} else {{ e += 0; }} fi ({} < {});", q, NL_CORE2, term(q.clone(), NL_CORE2, NL_CORE_DEN), q, NL_CORE2).unwrap();
+            if j - i >= 5 {
+                let w = contact_weight(&res[i].name, &res[j].name);
+                if w > 0 {
+                    writeln!(s, "    if {} > {} {{ if {} < {} {{ e += {}; }} else {{ e += 0; }} fi ({} < {}); }} else {{ e += 0; }} fi ({} > {});",
+                        q, RC2, q, RC_MAX2, term(q.clone(), RC2, ATT_DEN / w), q, RC_MAX2, q, RC2).unwrap();
+                }
+                writeln!(s, "    if {} < {} {{ e += {}; }} else {{ e += 0; }} fi ({} < {});", q, RIN2, term(q.clone(), RIN2, RIN_DEN), q, RIN2).unwrap();
+            }
+        }
+    }
+    writeln!(s, "    return e;").unwrap();
+    writeln!(s, "}}").unwrap();
+    writeln!(s, "").unwrap();
+}
+
 fn main() {
-    let path = std::env::args().nth(1).expect("usage: gen_prod <input.pdb>");
+    let path = std::env::args().nth(1).expect("usage: gen_prod <input.pdb> [rng_seed]");
+    let rng_seed: i64 = std::env::args()
+        .nth(2)
+        .map(|v| v.parse().expect("rng seed must be an integer"))
+        .unwrap_or(123456789);
     let res = parse_pdb(&path);
     let n = res.len();
     let nn = n as i64;
@@ -143,15 +185,21 @@ fn main() {
 
     writeln!(s, "// prod_md — production reversible MD engine (sequence-derived FF).").unwrap();
     writeln!(s, "//").unwrap();
-    writeln!(s, "// Forces contain NO native-derived terms: universal C-alpha bonds").unwrap();
-    writeln!(s, "// (quartic-in-r2 harmonic, rest 3.8A), Lennard-Jones contacts with").unwrap();
-    writeln!(s, "// class well-depths (HH/HP/PP), screened Coulomb from residue").unwrap();
-    writeln!(s, "// charges (distance-dependent dielectric). Native coordinates appear").unwrap();
-    writeln!(s, "// Angle (i,i+2) and i+3 restraints carry sequence-derived").unwrap();
-    writeln!(s, "// secondary-structure rests (Chou-Fasman windows) — generic,").unwrap();
-    writeln!(s, "// never fitted to the native structure.").unwrap();
-    writeln!(s, "// ONLY as scoring targets (RMSD/RMSF) and the refinement decoy").unwrap();
-    writeln!(s, "// initial condition. Thermodynamics: Andersen single-bead velocity").unwrap();
+    writeln!(s, "// Forces contain NO native-derived terms. Sequence-derived only:").unwrap();
+    writeln!(s, "// universal C-alpha bonds (harmonic in r^2, rest 3.80 A); i,i+2").unwrap();
+    writeln!(s, "// virtual-angle springs whose rest follows the central residue").unwrap();
+    writeln!(s, "// (PRO 6.6 A polyproline-II, GLY 6.0 A, else 5.6 A); i,i+3 and").unwrap();
+    writeln!(s, "// i,i+4 rests in Chou-Fasman helix windows (mean P_alpha >= 100)").unwrap();
+    writeln!(s, "// or proline-rich PPII windows; excluded-volume core for every").unwrap();
+    writeln!(s, "// non-local pair (|i-j| >= 4, 4.6 A); a soft inner wall and a").unwrap();
+    writeln!(s, "// bounded shell attraction for favourable non-local pairs").unwrap();
+    writeln!(s, "// (|i-j| >= 5).  Favourable weights follow the coarse-grained motif").unwrap();
+    writeln!(s, "// set of Ding, Buldyrev & Dokholyan (Biophys J 88:147, 2005):").unwrap();
+    writeln!(s, "// hydrophobic burial (Eisenberg consensus scale), aromatic-aromatic,").unwrap();
+    writeln!(s, "// aromatic-proline and Asp/Glu-Lys/Arg salt bridges.").unwrap();
+    writeln!(s, "// Native coordinates appear ONLY as scoring targets (RMSD/RMSF),").unwrap();
+    writeln!(s, "// as the refinement decoy initial condition, and in the ensemble").unwrap();
+    writeln!(s, "// RMSF reference. Thermodynamics: Andersen single-bead velocity").unwrap();
     writeln!(s, "// replacement with old velocities recorded on tape arrays, so").unwrap();
     writeln!(s, "// stochastic runs rewind exactly (uncall md_step + tape restore).").unwrap();
     writeln!(s, "// md_step is a rev host fn: revcheck-exact in the evaluator;").unwrap();
@@ -167,8 +215,9 @@ fn main() {
         writeln!(s, "    var {} = st.{};", f, f).unwrap();
     }
 
+    let names: Vec<&str> = res.iter().map(|r| r.name.as_str()).collect();
+
     // emit one kick block (springs/pairs), indent 4
-    let cls = classify(&res);
     let emit_kick = |s: &mut String| {
         // bonds
         for i in 0..n - 1 {
@@ -186,10 +235,12 @@ fn main() {
             }
             writeln!(s, "    wr2 -= (x{j} - x{i}) * (x{j} - x{i}) + (y{j} - y{i}) * (y{j} - y{i}) + (z{j} - z{i}) * (z{j} - z{i});").unwrap();
         }
-        // angle springs (i,i+2): generic C-alpha virtual-angle rest 5460
+        // i,i+2 virtual-angle spring; rest from residue identity:
+        // PRO extends (polyproline II), GLY flexes, others compact into
+        // alpha/3_10-like local geometry. Sequence-only.
         for i in 0..n - 2 {
             let j = i + 2;
-            let r0 = match cls[i + 1] { 1 => 5600, 2 => 6400, _ => 6000 };
+            let r0 = i2_rest3(&res[i].name, &res[i + 1].name, &res[i + 2].name);
             let r0sq = r0 * r0;
             writeln!(s, "    wr2 += (x{j} - x{i}) * (x{j} - x{i}) + (y{j} - y{i}) * (y{j} - y{i}) + (z{j} - z{i}) * (z{j} - z{i});").unwrap();
             for c in 0..3 {
@@ -197,49 +248,81 @@ fn main() {
                 let vi = format!("v{}{}", cn, i);
                 let vj = format!("v{}{}", cn, j);
                 let dd = format!("{} - {}", format!("{}{}", cn, j), format!("{}{}", cn, i));
-                writeln!(s, "    wimp += ((wr2 - {}) * ({})) / 2000000000;", r0sq, dd).unwrap();
+                writeln!(s, "    wimp += ((wr2 - {}) * ({})) / {};", r0sq, dd, I2_DEN).unwrap();
                 writeln!(s, "    if wimp > 4000 {{ {} += 4000; }} else {{ if wimp < 0 - 4000 {{ {} -= 4000; }} else {{ {} += wimp; }} fi (wimp < 0 - 4000); }} fi (wimp > 4000);", vi, vi, vi).unwrap();
                 writeln!(s, "    if wimp > 4000 {{ {} -= 4000; }} else {{ if wimp < 0 - 4000 {{ {} += 4000; }} else {{ {} -= wimp; }} fi (wimp < 0 - 4000); }} fi (wimp > 4000);", vj, vj, vj).unwrap();
-                writeln!(s, "    wimp -= ((wr2 - {}) * ({})) / 2000000000;", r0sq, dd).unwrap();
+                writeln!(s, "    wimp -= ((wr2 - {}) * ({})) / {};", r0sq, dd, I2_DEN).unwrap();
             }
             writeln!(s, "    wr2 -= (x{j} - x{i}) * (x{j} - x{i}) + (y{j} - y{i}) * (y{j} - y{i}) + (z{j} - z{i}) * (z{j} - z{i});").unwrap();
         }
-        // (i+3 springs removed: misclassified SS rests destabilized native basin)
-        // (i+4 helix springs removed: over-collapse with sigma=4800 wells)
-        // nonbonded pairs
+        // i,i+3 and i,i+4 springs, active only in Chou-Fasman helix
+        // windows (sequence-only).  These lock the helical rise/turn so the
+        // helix cannot be stretched into a non-native local geometry.
+        for i in 0..n.saturating_sub(3) {
+            let r0 = i3_rest(&names, i);
+            if r0 > 0 { emit_spring(s, &comp, i, i + 3, r0 * r0, I3_DEN); }
+        }
+        for i in 0..n.saturating_sub(4) {
+            let r0 = i4_rest(&names, i);
+            if r0 > 0 { emit_spring(s, &comp, i, i + 4, r0 * r0, I4_DEN); }
+        }
+        // nonbonded pairs: excluded-volume core (all pairs) plus a
+        // knowledge-based flat-bottom contact reward (favourable pairs).
+        // Favourable pairs are drawn together only while farther than the
+        // contact radius (10 A); inside it the potential is flat, so the
+        // model rewards native-like packing without forcing one distance.
         for i in 0..n {
             for j in i + 4..n {
-                let eps = eps_q8(&res[i].name, &res[j].name);
-                let qq = charge(&res[i].name) * charge(&res[j].name);
+                let w = if j - i >= 5 {
+                    contact_weight(&res[i].name, &res[j].name)
+                } else {
+                    0
+                };
                 writeln!(s, "    wr2 += (x{j} - x{i}) * (x{j} - x{i}) + (y{j} - y{i}) * (y{j} - y{i}) + (z{j} - z{i}) * (z{j} - z{i});").unwrap();
-                writeln!(s, "    wden += wr2;").unwrap();
-                writeln!(s, "    if wr2 < {} {{ wden += {} - wr2; }} else {{ wden += 0; }} fi (wr2 < {});", R2_MIN, R2_MIN, R2_MIN).unwrap();
-                writeln!(s, "    ws2 += {} / wden;", SIG2Q).unwrap();
-                writeln!(s, "    ws4 += (ws2 * ws2) / 65536;").unwrap();
-                writeln!(s, "    ws6 += (ws4 * ws2) / 65536;").unwrap();
-                writeln!(s, "    ws12 += (ws6 * ws6) / 65536;").unwrap();
-                writeln!(s, "    wfs += {} * (2 * ws12 - ws6);", 24 * eps).unwrap();
-                writeln!(s, "    if wr2 < {} {{", CUTOFF2).unwrap();
+                writeln!(s, "    if wr2 < {} {{", NL_CORE2).unwrap();
                 for c in 0..3 {
                     let cn = comp[c];
-                    writeln!(s, "        v{}{} += (wfs * ({} - {})) / (wr2 * 4096);", cn, i, format!("{}{}", cn, i), format!("{}{}", cn, j)).unwrap();
-                    writeln!(s, "        v{}{} -= (wfs * ({} - {})) / (wr2 * 4096);", cn, j, format!("{}{}", cn, i), format!("{}{}", cn, j)).unwrap();
+                    let vi = format!("v{}{}", cn, i);
+                    let vj = format!("v{}{}", cn, j);
+                    let dd = format!("{} - {}", format!("{}{}", cn, j), format!("{}{}", cn, i));
+                    writeln!(s, "        wimp += ((wr2 - {}) * ({})) / {};", NL_CORE2, dd, NL_CORE_DEN).unwrap();
+                    writeln!(s, "        if wimp > 4000 {{ {} += 4000; }} else {{ if wimp < 0 - 4000 {{ {} -= 4000; }} else {{ {} += wimp; }} fi (wimp < 0 - 4000); }} fi (wimp > 4000);", vi, vi, vi).unwrap();
+                    writeln!(s, "        if wimp > 4000 {{ {} -= 4000; }} else {{ if wimp < 0 - 4000 {{ {} += 4000; }} else {{ {} -= wimp; }} fi (wimp < 0 - 4000); }} fi (wimp > 4000);", vj, vj, vj).unwrap();
+                    writeln!(s, "        wimp -= ((wr2 - {}) * ({})) / {};", NL_CORE2, dd, NL_CORE_DEN).unwrap();
                 }
-                if qq != 0 {
-                    let sgn = if qq > 0 { "+" } else { "-" };
+                writeln!(s, "    }} else {{ wr2 += 0; }} fi (wr2 < {});", NL_CORE2).unwrap();
+                if w > 0 {
+                    writeln!(s, "    if wr2 > {} {{", RC2).unwrap();
+                    writeln!(s, "    if wr2 < {} {{", RC_MAX2).unwrap();
                     for c in 0..3 {
                         let cn = comp[c];
-                        writeln!(s, "        v{}{} {} ({} * ({} - {})) / (wden * 32);", cn, i, sgn, COUL, format!("{}{}", cn, i), format!("{}{}", cn, j)).unwrap();
-                        writeln!(s, "        v{}{} {} ({} * ({} - {})) / (wden * 32);", cn, j, if qq > 0 { "-" } else { "+" }, COUL, format!("{}{}", cn, i), format!("{}{}", cn, j)).unwrap();
+                        let vi = format!("v{}{}", cn, i);
+                        let vj = format!("v{}{}", cn, j);
+                        let dd = format!("{} - {}", format!("{}{}", cn, j), format!("{}{}", cn, i));
+                        writeln!(s, "        wimp += ((wr2 - {}) * ({})) / {};", RC2, dd, ATT_DEN / w).unwrap();
+                        writeln!(s, "        if wimp > 4000 {{ {} += 4000; }} else {{ if wimp < 0 - 4000 {{ {} -= 4000; }} else {{ {} += wimp; }} fi (wimp < 0 - 4000); }} fi (wimp > 4000);", vi, vi, vi).unwrap();
+                        writeln!(s, "        if wimp > 4000 {{ {} -= 4000; }} else {{ if wimp < 0 - 4000 {{ {} += 4000; }} else {{ {} -= wimp; }} fi (wimp < 0 - 4000); }} fi (wimp > 4000);", vj, vj, vj).unwrap();
+                        writeln!(s, "        wimp -= ((wr2 - {}) * ({})) / {};", RC2, dd, ATT_DEN / w).unwrap();
                     }
+                    writeln!(s, "    }} else {{ wr2 += 0; }} fi (wr2 < {});", RC_MAX2).unwrap();
+                    writeln!(s, "    }} else {{ wr2 += 0; }} fi (wr2 > {});", RC2).unwrap();
                 }
-                writeln!(s, "    }} else {{ vx0 += 0; }} fi (wr2 < {});", CUTOFF2).unwrap();
-                writeln!(s, "    wfs -= {} * (2 * ws12 - ws6);", 24 * eps).unwrap();
-                writeln!(s, "    ws12 -= (ws6 * ws6) / 65536;").unwrap();
-                writeln!(s, "    ws6 -= (ws4 * ws2) / 65536;").unwrap();
-                writeln!(s, "    ws4 -= (ws2 * ws2) / 65536;").unwrap();
-                writeln!(s, "    ws2 -= {} / wden;", SIG2Q).unwrap();
-                writeln!(s, "    if wr2 < {} {{ wden -= ({} - wr2) + wr2; }} else {{ wden -= wr2; }} fi (wr2 < {});", R2_MIN, R2_MIN, R2_MIN).unwrap();
+                if j - i >= 5 {
+                    // Soft inner wall.  Without it non-local pairs collapse
+                    // far below the contact shell and the chain interpenetrates.
+                    writeln!(s, "    if wr2 < {} {{", RIN2).unwrap();
+                    for c in 0..3 {
+                        let cn = comp[c];
+                        let vi = format!("v{}{}", cn, i);
+                        let vj = format!("v{}{}", cn, j);
+                        let dd = format!("{} - {}", format!("{}{}", cn, j), format!("{}{}", cn, i));
+                        writeln!(s, "        wimp += ((wr2 - {}) * ({})) / {};", RIN2, dd, RIN_DEN).unwrap();
+                        writeln!(s, "        if wimp > 4000 {{ {} += 4000; }} else {{ if wimp < 0 - 4000 {{ {} -= 4000; }} else {{ {} += wimp; }} fi (wimp < 0 - 4000); }} fi (wimp > 4000);", vi, vi, vi).unwrap();
+                        writeln!(s, "        if wimp > 4000 {{ {} -= 4000; }} else {{ if wimp < 0 - 4000 {{ {} += 4000; }} else {{ {} -= wimp; }} fi (wimp < 0 - 4000); }} fi (wimp > 4000);", vj, vj, vj).unwrap();
+                        writeln!(s, "        wimp -= ((wr2 - {}) * ({})) / {};", RIN2, dd, RIN_DEN).unwrap();
+                    }
+                    writeln!(s, "    }} else {{ wr2 += 0; }} fi (wr2 < {});", RIN2).unwrap();
+                }
                 writeln!(s, "    wr2 -= (x{j} - x{i}) * (x{j} - x{i}) + (y{j} - y{i}) * (y{j} - y{i}) + (z{j} - z{i}) * (z{j} - z{i});").unwrap();
             }
         }
@@ -271,6 +354,7 @@ fn main() {
     writeln!(s, "").unwrap();
 
     // ---------- main ----------
+    emit_energy(&mut s, &res);
     writeln!(s, "host fn main() -> i64 {{").unwrap();
     // nat + bfac arrays
     writeln!(s, "    var nat: [i64] = [];").unwrap();
@@ -285,7 +369,7 @@ fn main() {
     let mut seed: u64 = 88172645463325252;
     let mut rnd = move || { seed ^= seed << 13; seed ^= seed >> 7; seed ^= seed << 17; seed };
     let pert: Vec<(i64, i64, i64)> = res.iter().map(|r| {
-        let mut j = |_r: &Residue, v: i64| v + ((rnd() % 6001) as i64 - 3000);
+        let mut j = |_r: &Residue, v: i64| v + ((rnd() % 2401) as i64 - 1200);
         (j(r, r.x), j(r, r.y), j(r, r.z))
     }).collect();
     let md_lit = |coords: &[(i64, i64, i64)], vels: &[(i64, i64, i64)]| -> String {
@@ -300,7 +384,7 @@ fn main() {
     let zero3: Vec<(i64, i64, i64)> = vec![(0, 0, 0); n];
     let nat3: Vec<(i64, i64, i64)> = res.iter().map(|r| (r.x, r.y, r.z)).collect();
 
-    writeln!(s, "    var rng = 123456789;").unwrap();
+    writeln!(s, "    var rng = {};", rng_seed).unwrap();
     writeln!(s, "    var st = {}; ", md_lit(&ext, &zero3)).unwrap();
 
     // tape arrays (old velocities per step)
@@ -344,16 +428,15 @@ fn main() {
         writeln!(s, "            rng = bitand(rng * 1103515245 + 12345, 2147483647); st.vz{} = (((rng % 2001) - 1000) * sig) / 1000;", i).unwrap();
         writeln!(s, "        }}").unwrap();
     }
-    // progress print every 2500 steps: RMSD + max bond dev
+    // progress print every 2500 steps: translation-free RMSD + max bond dev
     writeln!(s, "        if step % 2500 == 2499 {{").unwrap();
-    // rmsd sum
-    let mut sum_terms: Vec<String> = Vec::new();
-    for i in 0..n {
-        for c in 0..3 {
-            sum_terms.push(format!("(st.{}{} - nat[{}]) * (st.{}{} - nat[{}])", comp[c], i, i*3+c, comp[c], i, i*3+c));
-        }
-    }
-    writeln!(s, "            var rsum = {};", sum_terms.join(" + ")).unwrap();
+    writeln!(s, "            var bmx = ({}) / {};", sum_st(n, &comp, 0), nn).unwrap();
+    writeln!(s, "            var bmy = ({}) / {};", sum_st(n, &comp, 1), nn).unwrap();
+    writeln!(s, "            var bmz = ({}) / {};", sum_st(n, &comp, 2), nn).unwrap();
+    writeln!(s, "            var bnx = ({}) / {};", sum_nat(n, 0), nn).unwrap();
+    writeln!(s, "            var bny = ({}) / {};", sum_nat(n, 1), nn).unwrap();
+    writeln!(s, "            var bnz = ({}) / {};", sum_nat(n, 2), nn).unwrap();
+    writeln!(s, "            var rsum = {};", centered_sum(n, &comp, &["bmx", "bmy", "bmz"], &["bnx", "bny", "bnz"])).unwrap();
     writeln!(s, "            var rmsd = isqrt(rsum / {});", nn).unwrap();
     // max bond deviation
     writeln!(s, "            var maxdev = 0;").unwrap();
@@ -366,27 +449,39 @@ fn main() {
         writeln!(s, "            if bds{} > maxdev {{ maxdev = bds{}; }}", i, i).unwrap();
     }
     {
-        let mx_terms: Vec<String> = (0..n).map(|i| format!("st.x{}", i)).collect();
-        let my_terms: Vec<String> = (0..n).map(|i| format!("st.y{}", i)).collect();
-        let mz_terms: Vec<String> = (0..n).map(|i| format!("st.z{}", i)).collect();
-        writeln!(s, "            var mx = ({}) / {};", mx_terms.join(" + "), nn).unwrap();
-        writeln!(s, "            var my = ({}) / {};", my_terms.join(" + "), nn).unwrap();
-        writeln!(s, "            var mz = ({}) / {};", mz_terms.join(" + "), nn).unwrap();
         let mut rg_terms: Vec<String> = Vec::new();
         for i in 0..n {
-            rg_terms.push(format!("(st.x{} - mx) * (st.x{} - mx)", i, i));
-            rg_terms.push(format!("(st.y{} - my) * (st.y{} - my)", i, i));
-            rg_terms.push(format!("(st.z{} - mz) * (st.z{} - mz)", i, i));
+            rg_terms.push(format!("(st.x{} - bmx) * (st.x{} - bmx)", i, i));
+            rg_terms.push(format!("(st.y{} - bmy) * (st.y{} - bmy)", i, i));
+            rg_terms.push(format!("(st.z{} - bmz) * (st.z{} - bmz)", i, i));
         }
         writeln!(s, "            var rg = isqrt(({}) / {});", rg_terms.join(" + "), nn).unwrap();
     }
-    writeln!(s, "            print(\"FOLDPROG\", step + 1, rmsd, maxdev, rg);").unwrap();
+    writeln!(s, "            print(\"FOLDPROG\", step + 1, rmsd, maxdev, rg, e_total(st));").unwrap();
     writeln!(s, "        }}").unwrap();
     writeln!(s, "        step += 1;").unwrap();
     writeln!(s, "    }}").unwrap();
-    // final blind RMSD
-    writeln!(s, "    var frsum = {};", sum_terms.join(" + ")).unwrap();
-    writeln!(s, "    print(\"rmsd_blind\", isqrt(frsum / {}));", nn).unwrap();
+    // final blind RMSD: centroid-centered (translation removed)
+    writeln!(s, "    var fmx = ({}) / {};", sum_st(n, &comp, 0), nn).unwrap();
+    writeln!(s, "    var fmy = ({}) / {};", sum_st(n, &comp, 1), nn).unwrap();
+    writeln!(s, "    var fmz = ({}) / {};", sum_st(n, &comp, 2), nn).unwrap();
+    writeln!(s, "    var fnx = ({}) / {};", sum_nat(n, 0), nn).unwrap();
+    writeln!(s, "    var fny = ({}) / {};", sum_nat(n, 1), nn).unwrap();
+    writeln!(s, "    var fnz = ({}) / {};", sum_nat(n, 2), nn).unwrap();
+    writeln!(s, "    var frsum = {};", centered_sum(n, &comp, &["fmx", "fmy", "fmz"], &["fnx", "fny", "fnz"])).unwrap();
+    writeln!(s, "    print(\"rmsd_blind_cen\", isqrt(frsum / {}));", nn).unwrap();
+    writeln!(s, "    print(\"fold_energy\", e_total(st));").unwrap();
+    for i in 0..n {
+        writeln!(s, "    print(\"FOLD\", {}, st.x{}, st.y{}, st.z{});", i, i, i, i).unwrap();
+    }
+    // max bond deviation at the end of the blind fold (guards chain breakage)
+    writeln!(s, "    var fmaxdev = 0;").unwrap();
+    for i in 0..n-1 {
+        let j = i + 1;
+        writeln!(s, "    let fe0{} = st.x{} - st.x{}; let fe1{} = st.y{} - st.y{}; let fe2{} = st.z{} - st.z{};", i, j, i, i, j, i, i, j, i).unwrap();
+        writeln!(s, "    let fbd{} = iabs(isqrt(fe0{} * fe0{} + fe1{} * fe1{} + fe2{} * fe2{}) - 3800); if fbd{} > fmaxdev {{ fmaxdev = fbd{}; }}", i, i, i, i, i, i, i, i, i).unwrap();
+    }
+    writeln!(s, "    print(\"fold_max_bond_dev\", fmaxdev);").unwrap();
     emit_rewind(&mut s, "1", STEPS_FOLD);
     writeln!(s, "    var ok_fold = 1;").unwrap();
     for i in 0..n {
@@ -403,12 +498,14 @@ fn main() {
     // PHASE B: refinement from perturbed native
     writeln!(s, "    // ---- refinement (perturbed native decoy) ----").unwrap();
     writeln!(s, "    st = {}; ", md_lit(&pert, &zero3)).unwrap();
-    writeln!(s, "    var prsum = {};", {
-        let mut t: Vec<String> = Vec::new();
-        for i in 0..n { for c in 0..3 { t.push(format!("(st.{}{} - nat[{}]) * (st.{}{} - nat[{}])", comp[c], i, i*3+c, comp[c], i, i*3+c)); } }
-        t.join(" + ")
-    }).unwrap();
-    writeln!(s, "    print(\"rmsd_refine_start\", isqrt(prsum / {}));", nn).unwrap();
+    writeln!(s, "    var p0x = ({}) / {};", sum_st(n, &comp, 0), nn).unwrap();
+    writeln!(s, "    var p0y = ({}) / {};", sum_st(n, &comp, 1), nn).unwrap();
+    writeln!(s, "    var p0z = ({}) / {};", sum_st(n, &comp, 2), nn).unwrap();
+    writeln!(s, "    var pnx = ({}) / {};", sum_nat(n, 0), nn).unwrap();
+    writeln!(s, "    var pny = ({}) / {};", sum_nat(n, 1), nn).unwrap();
+    writeln!(s, "    var pnz = ({}) / {};", sum_nat(n, 2), nn).unwrap();
+    writeln!(s, "    var prsum = {};", centered_sum(n, &comp, &["p0x", "p0y", "p0z"], &["pnx", "pny", "pnz"])).unwrap();
+    writeln!(s, "    print(\"rmsd_refine_start_cen\", isqrt(prsum / {}));", nn).unwrap();
     writeln!(s, "    step = 0;").unwrap();
     writeln!(s, "    while step < {} {{", STEPS_REFINE).unwrap();
     writeln!(s, "        st = md_step(st);").unwrap();
@@ -423,12 +520,17 @@ fn main() {
     }
     writeln!(s, "        step += 1;").unwrap();
     writeln!(s, "    }}").unwrap();
-    writeln!(s, "    var rrsum = {};", {
-        let mut t: Vec<String> = Vec::new();
-        for i in 0..n { for c in 0..3 { t.push(format!("(st.{}{} - nat[{}]) * (st.{}{} - nat[{}])", comp[c], i, i*3+c, comp[c], i, i*3+c)); } }
-        t.join(" + ")
-    }).unwrap();
-    writeln!(s, "    print(\"rmsd_refined\", isqrt(rrsum / {}));", nn).unwrap();
+    writeln!(s, "    var q0x = ({}) / {};", sum_st(n, &comp, 0), nn).unwrap();
+    writeln!(s, "    var q0y = ({}) / {};", sum_st(n, &comp, 1), nn).unwrap();
+    writeln!(s, "    var q0z = ({}) / {};", sum_st(n, &comp, 2), nn).unwrap();
+    writeln!(s, "    var qnx = ({}) / {};", sum_nat(n, 0), nn).unwrap();
+    writeln!(s, "    var qny = ({}) / {};", sum_nat(n, 1), nn).unwrap();
+    writeln!(s, "    var qnz = ({}) / {};", sum_nat(n, 2), nn).unwrap();
+    writeln!(s, "    var rrsum = {};", centered_sum(n, &comp, &["q0x", "q0y", "q0z"], &["qnx", "qny", "qnz"])).unwrap();
+    writeln!(s, "    print(\"rmsd_refined_cen\", isqrt(rrsum / {}));", nn).unwrap();
+    for i in 0..n {
+        writeln!(s, "    print(\"REFINE\", {}, st.x{}, st.y{}, st.z{});", i, i, i, i).unwrap();
+    }
     emit_rewind(&mut s, "2", STEPS_REFINE);
     writeln!(s, "    var ok_refine = 1;").unwrap();
     for i in 0..n {
@@ -445,13 +547,22 @@ fn main() {
     writeln!(s, "    var msf: [i64] = [];").unwrap();
     writeln!(s, "    var ii = 0;").unwrap();
     writeln!(s, "    while ii < {} {{ push(msf, 0); ii += 1; }}", nn).unwrap();
+    writeln!(s, "    var enx = ({}) / {};", sum_nat(n, 0), nn).unwrap();
+    writeln!(s, "    var eny = ({}) / {};", sum_nat(n, 1), nn).unwrap();
+    writeln!(s, "    var enz = ({}) / {};", sum_nat(n, 2), nn).unwrap();
     writeln!(s, "    step = 0;").unwrap();
     writeln!(s, "    while step < {} {{", STEPS_ENS).unwrap();
     writeln!(s, "        st = md_step(st);").unwrap();
     writeln!(s, "        if step >= {} {{", BURN).unwrap();
+    writeln!(s, "            var emx = ({}) / {};", sum_st(n, &comp, 0), nn).unwrap();
+    writeln!(s, "            var emy = ({}) / {};", sum_st(n, &comp, 1), nn).unwrap();
+    writeln!(s, "            var emz = ({}) / {};", sum_st(n, &comp, 2), nn).unwrap();
     for i in 0..n {
-        writeln!(s, "            msf[{}] = msf[{}] + (st.x{} - nat[{}]) * (st.x{} - nat[{}]) + (st.y{} - nat[{}]) * (st.y{} - nat[{}]) + (st.z{} - nat[{}]) * (st.z{} - nat[{}]);",
-            i, i, i, i*3, i, i*3, i, i*3+1, i, i*3+1, i, i*3+2, i, i*3+2).unwrap();
+        // translation-invariant per-bead fluctuation about the native frame
+        writeln!(s, "            let edx{} = (st.x{} - emx) - (nat[{}] - enx);", i, i, i*3).unwrap();
+        writeln!(s, "            let edy{} = (st.y{} - emy) - (nat[{}] - eny);", i, i, i*3+1).unwrap();
+        writeln!(s, "            let edz{} = (st.z{} - emz) - (nat[{}] - enz);", i, i, i*3+2).unwrap();
+        writeln!(s, "            msf[{}] = msf[{}] + edx{} * edx{} + edy{} * edy{} + edz{} * edz{};", i, i, i, i, i, i, i, i).unwrap();
     }
     writeln!(s, "        }}").unwrap();
     writeln!(s, "        let bead = step % {}; ", nn).unwrap();
