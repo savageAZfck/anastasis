@@ -1,52 +1,48 @@
 # ANASTASIS
 
-**Reversible molecular dynamics, end to end — fold it, train it, encrypt
-it, run it on silicon, and run it backwards to the bit.**
+**Exact-reversible molecular dynamics: the dynamics half that structure
+prediction doesn't give you.**
 
-I built ANASTASIS to answer one question: what does molecular simulation
-look like when *every* step is mathematically invertible — no float
-rounding, no checkpoint tape, no lost entropy — and the claim is proven
-by execution, not asserted? The answer is this repository: protein
-folding from sequence alone, force-field training that unlearns,
-encrypted trajectories, and the same kernels lowered to gate netlists
-and executed on the Apple Neural Engine, all in exact integer
-arithmetic, all rewinding bit-for-bit.
+I built ANASTASIS as the complement to structure predictors. A predictor
+answers *where a chain folds* — a static structure, inferred. ANASTASIS
+answers what happens next, exactly: move the chain, sample it, refine it,
+train its force field against observables, evaluate the trajectory without
+revealing it, and run the whole thing backward to the starting bit. Every
+step is a compiler-derived bijection in exact integer arithmetic. Run
+forward 150,000 steps, run the derived inverse, and you are back at birth
+(`revcheck` max|Δ| = 0.000000) — no checkpoints, no stored trajectory, no
+stored inverse, no float anywhere in a reversible kernel.
 
-The headline result, measured on 1L2Y (Trp-cage, PDB 1L2Y):
+The production engine also folds blind from sequence alone, with **zero
+native-derived terms** in its force field. Measured on Trp-cage (1L2Y):
 
-> A blind fold from an extended chain — no native-derived term anywhere
-> in the force field — reaches **2.258 Å Kabsch RMSD** to the deposited
-> NMR model, native-contact **F1 0.676**, selected from a
-> 20-trajectory ensemble by energy shortlist + Miyazawa–Jernigan
-> contact score (MIYS960102, embedded in `tools/ff.rs` with verified
-> AAindex3 provenance). The deposited model ranks below **all
-> 210 decoys** (no decoy has lower energy; Pearson(E, RMSD) = 0.916).
-
-`revcheck` maximum deviation is `0.000000`. Every phase of every
-program rewinds to its birth state exactly.
+> **2.258 Å Kabsch RMSD**, native-contact **F1 0.676** (precision 0.610,
+> recall 0.758), selected from a 20-seed ensemble by protocol v2. The
+> deposited model ranks below **all 210 decoys** (0/210 lower in energy;
+> Pearson(E, RMSD) = 0.916).
 
 ```console
 $ ./bin/anastasis version
 anastasis 0.18.0
 tape format anastasis-tape/1
-engine /Users/you/coyote-apple/target/release/coyote-apple
+engine /path/to/coyote-apple/target/release/coyote-apple
 ```
 
 ---
 
 ## Quickstart
 
-You need the `coyote-apple` engine binary (the Coyote toolchain with
-its reversible-computation profile). Point `COYOTE` at it, or put
+You need the `coyote-apple` engine binary (Coyote toolchain with the
+reversible-computation profile). Point `COYOTE` at it, or put
 `coyote-apple` on `PATH`:
 
 ```console
 $ export COYOTE=$HOME/coyote-apple/target/release/coyote-apple
 $ ./bin/anastasis demo            # fold, unfold, certify, verify — timed
 $ ./bin/anastasis doctor          # engine + every certificate + every tape
-$ make prove_prod                 # the P11 production fold, verified end to end
+$ make prove_prod                 # production fold: 2.26 Å blind, exact rewinds, 21 checks
 $ make prove3d_anneal             # annealed folder: 2M steps, exact rewind
-$ make prove_ff                   # reversible force-field training, unlearned exact
+$ make prove_ff                   # reversible FF training, unlearned exact
 $ make prove_blind                # garbled trajectory: faithful, 0 collisions
 ```
 
@@ -58,346 +54,308 @@ $ $COYOTE run src/prod_md.cy > run.log 2>&1
 $ grep -E "^fold_energy|^rmsd_blind_cen" run.log
 fold_energy 28444
 rmsd_blind_cen 3928
-$ /tmp/score examples/pdb/1L2Y.pdb run.log FOLD
+$ /tmp/score examples/pdb/1L2Y.pdb run.log FOLD | grep -E "^(kabsch_rmsd|contact_precision_milli|contact_recall_milli|contact_f1_milli) "
+kabsch_rmsd_milli 2258
 kabsch_rmsd 2.258
-contact_precision_milli 583
-contact_recall_milli 636
+contact_precision_milli 610
+contact_recall_milli 758
 contact_f1_milli 676
 ```
 
-Everything is deterministic: the same inputs regenerate every model,
-data file, and certificate byte-for-byte, and the harnesses check
-exactly that. The engine and generators are pure Coyote and Rust —
-there is no Python in the simulation tree (the three scripts under
-`demo/` are video renderers only) and no external scientific library
-anywhere.
+Everything is deterministic: same inputs regenerate every model, data
+file, and certificate byte-for-byte, and the harnesses check exactly
+that. Engine and generators are pure Coyote and Rust — no Python in the
+simulation tree (the three `demo/*.py` scripts are video renderers only)
+and no external scientific library anywhere.
 
 ---
 
-## The result that matters: folding from sequence alone
+## The production fold (P11, protocol v2)
 
-`src/prod_md.cy` is the production-shaped engine (P11). Its force
-field contains **zero native-derived terms** and lives in one place,
-`tools/ff.rs`, shared via `include!` by both the Coyote emitter
-(`tools/gen_prod.rs`) and an independent native-precision reference
-lab (`tools/efield.rs`), so the test and the engine cannot drift —
-a drift of exactly that kind (the inner-wall force missing from the
-emitter) was found and fixed during development, after which engine
-and reference reproduce identical trajectories.
+`src/prod_md.cy` is generated by `tools/gen_prod.rs` from a PDB input
+(any PDB — see generality below). The force field lives in one place,
+`tools/ff.rs`, shared via `include!` by the emitter and the independent
+reference laboratory `tools/efield.rs`, so engine and test cannot drift.
+(Such drift happened once — the emitter's energy function carried the
+inner-wall term its kick lacked — and was caught precisely by forcing
+the two implementations to reproduce identical trajectories. The lesson
+is pinned in the harness now.)
 
-The force field, all sequence-derived:
+Sequence-derived terms only:
 
 - universal C-α bonds, harmonic in r², rest 3.80 Å, impulse-capped;
-- i,i+2 virtual-angle rests by central residue — PRO 6.6 Å
-  (polyproline II), GLY 6.0 Å, otherwise 5.6 Å;
-- i,i+3 / i,i+4 rests in Chou–Fasman helix windows (mean P_α ≥ 100)
-  and proline-rich PPII windows;
+- i,i+2 virtual-angle rests by central residue — PRO 6.6 Å (polyproline
+  II), GLY 6.0 Å, otherwise 5.6 Å;
+- i,i+3 / i,i+4 rests in Chou–Fasman helix windows (mean P_α ≥ 100) and
+  proline-rich PPII windows;
 - excluded-volume core (4.6 Å) for every non-local pair, a soft inner
   wall (6.2 Å), and a bounded shell attraction for favourable pairs;
 - favourable-contact weights from Ding, Buldyrev & Dokholyan
   (Biophys J 88:147, 2005): hydrophobic burial on the Eisenberg scale,
   aromatic–aromatic, aromatic–proline, and Asp/Glu–Lys/Arg salt bridges.
 
-Thermodynamics is Andersen single-bead velocity replacement with old
-velocities recorded on tape arrays, so stochastic runs rewind exactly
-(tape restore + `uncall md_step`, per phase). Measured on 1L2Y,
-20 independent 150,000-step trajectories, σ 7000 → 0 mÅ/s:
+Thermostat: Andersen single-bead velocity replacement with old
+velocities on tape arrays, so stochastic phases rewind exactly (tape
+restore + `uncall md_step`). Blind fold: 150,000 steps from an extended
+chain, σ 7000 → 0 mÅ/s (true quench endpoint). Measured on 1L2Y,
+20 independent seeds:
 
 | quantity | measured |
 |---|---|
-| shipped fold (20-seed ensemble; top-5 by energy → max MJ102 contact score) | **2.258 Å** Kabsch, F1 0.676, R_g 6.79 Å (native 7.00) |
-| best of 20 | 2.258 Å, F1 0.676 |
+| shipped fold (protocol v2 selected) | **2.258 Å** Kabsch, F1 0.676, R_g 6.79 Å (native 7.00) |
+| pure energy-ranking pick (for contrast) | 2.906 Å, F1 0.609 |
 | trajectories reaching the native basin (≤ 3.05 Å) | 5 / 20 |
-| force field's own ground state vs deposited model | 2.43 Å — the coarse-grained resolution floor (15k-step σ=0 quench) |
-| refinement from a 1.28 Å decoy | converges to 2.48 Å — the same ground state (the basin attracts) |
+| force field's own ground state vs deposited model | 2.43 Å — coarse-grained resolution floor (15k-step σ=0 quench) |
+| refinement, 1.28 Å decoy → ground state | 2.48 Å, F1 0.687 (the basin attracts) |
 | decoy discrimination (210 decoys, 1.0–5.3 Å) | native ranks **0/210**; Pearson(E, RMSD) 0.916 |
+| chain integrity / ensemble | max bond deviation 3 mÅ; `ke_temp_milli 98164` |
 
-The shipped `src/prod_md.cy` is selected from the 20-seed ensemble by
-protocol v2 — shortlist the five lowest-energy folds, then take the
-maximal Miyazawa–Jernigan (AAindex3 MIYS960102) contact score, a blind
-sequence-derived statistic mirroring the scoring used in threading —
-without reference to the native. MJ depths are embedded in
-`tools/ff.rs` with provenance (AAindex3 MIYS960101/960102, PMID
-8604144, cross-checked 205/210 pairs against the published table);
-using MJ depth *inside* the force was measured to degrade sampling
-(0/16 ensemble hits) and is documented, not shipped. `make
-prove_prod` pins the measured values (21/21 checks) and asserts exact
-rewind across all three phases — fold, refine, ensemble.
+**Selection protocol v2.** Energy ranking alone is a weak selector
+(Pearson(E, distance-to-ground) = 0.33 over the ensemble). The shipped
+seed is therefore chosen blind: shortlist the five lowest-energy folds,
+then take the maximal Miyazawa–Jernigan contact score (AAindex3
+MIYS960102 depths; `efield mjscore`). On this ensemble that picks the
+2.258 Å fold where energy ranking picks 2.906 Å.
 
-The tools for this are in the repo: `tools/efield.rs` (energy
-breakdown, from-native relaxation, blind folds, replica exchange,
-basin and decoy tests) and `tools/score.rs` (Kabsch superposition,
-radius of gyration, native-contact precision/recall/F1).
+**Miyazawa–Jernigan, embedded with provenance.** Both MJ96 matrices sit
+in `tools/ff.rs` as exact centi-kT integers from AAindex3
+(MIYS960101/960102, GenomeNet DBGET, PMID 8604144), cross-checked
+cell-by-cell against the published MJ1996 table: 205/210 pairs identical,
+five variant pairs documented in-source. MJ depth *inside* the force was
+measured and rejected — pure MIYS960101 over-collapses (R_g 4.7–5.5 Å vs
+7.00 native); reference-subtracted drivers create a competing basin
+(0/16 ensemble hits) while improving the from-native floor (→1.88 Å).
+Floor levers met the same standard: i,i+2 α-rest 5.4 Å (floor 1.99 Å,
+hits 2/20) and bond rest 3.85 Å (floor 2.15 Å, hits 1/20) were measured
+and rejected. The floor/sampling tradeoff is quantified in
+`MEGA_PLAN.md`, not smoothed over.
+
+**Generality.** `gen_prod` accepts any PDB. The pinned 20-seed ensemble
+is 1L2Y; a generated engine for the 12-residue second structure
+(`examples/pdb/1L2Y_12.pdb`) was measured end-to-end: blind fold
+**3.806 Å, F1 0.647**, all phases rewound.
+
+Tools: `tools/efield.rs` (per-term energy breakdown, from-native
+relaxation, folds, replica exchange, basin/decoy analysis, MJ scoring),
+`tools/score.rs` (Kabsch superposition, R_g, contact precision/recall/F1),
+`tools/gen_prod.rs` (emitter; optional seed argument).
 
 ---
 
 ## Three strata, one guarantee
 
-ANASTASIS is built in three layers, and I am explicit about which
-guarantee each carries:
-
-1. **Gate-exact kernels.** Integer steps built from add, subtract,
-   shift, and xor lower to NOT/CNOT/Toffoli netlists with **zero
-   garbage bits** and a **0 J Landauer floor**. No float, no `sqrt`,
-   no division, no multiplier, no clamp — the harnesses scan the
-   kernels for those tokens. This stratum carries the lattice
-   folders, the off-lattice elastic MD, and the i64 tensor kernels.
-
+1. **Gate-exact kernels.** Add/subtract/xor/shift steps lower to
+   NOT/CNOT/Toffoli netlists with **zero garbage bits** and a **0 J
+   Landauer floor** at 300 K. Harnesses scan kernels for `*`, `/`,
+   `sqrt`, float, and clamp tokens. Carries the lattice folders,
+   off-lattice elastic MD, tensor kernels.
 2. **Host reversible kernels.** `prod_md` and the `ff_train` dynamics
-   step use variable products and divisions, so gate lowering is
-   honestly reported unsupported (`rev_emit`: `unsupported: 1,
-   verdict: fail`, pinned in the harness). They are still exact
-   bijections in the evaluator: `revcheck` proves `inv∘f = id`
-   (`max|Δ| 0.000000`) and stochastic phases rewind through their
-   thermostat tapes bit-for-bit.
+   step use variable products/divisions: exact bijections in the
+   evaluator (`revcheck` Δ0, tape-exact stochastic rewind), honestly
+   gate-unsupported (`rev_emit`: `unsupported: 1, verdict: fail`, pinned
+   in the harness — printed, not hidden).
+3. **Silicon & encrypted execution.** Packed tensors compile to dense
+   incidence-matmul graphs executed **directly on the Apple Neural
+   Engine via e5rt — no CoreML anywhere** — bit-identical to the Coyote
+   reference (fp16 chunk-split exactness), weights proven mutable by
+   flip-and-restore checksums. The same steps garble under Yao's
+   protocol and evaluate on labels only, forward *and* backward.
 
-3. **Silicon.** The packed tensor form compiles to dense
-   incidence-matmul graphs that execute **directly on the Apple
-   Neural Engine via e5rt — no CoreML anywhere** — bit-identical to
-   the Coyote reference, with runtime-mutable weights proven by
-   flip-and-restore checksums.
-
-Certificates bind the claims: `certify --check` re-derives fifteen
-claims offline (compiles, parity, gate reversibility, thermodynamic
-budget, encrypted reversibility, noninterference, differential
-privacy, session types, lineage, replay determinism, and more), and
-tapes bind program hash + certificate hash + parameters + one SHA-256
-over the whole trajectory.
+Certificates: `certify --check` re-derives fifteen claims offline.
+Tapes: program hash + certificate hash + parameters + one SHA-256 over
+the whole trajectory; one changed byte anywhere fails verification.
 
 ---
 
-## Everything else that runs backward
+## Measured estate
 
 | program | what it is | measured result |
 |---|---|---|
-| `src/prod_md.cy` | production MD, sequence-derived FF (above) | blind fold **2.91 Å**, F1 0.61; all phases rewind exact |
-| `src/hp3d_anneal.cy` | 3D HP fold, annealed folder (pivot + corner + end) | 2,000,000 steps, best E = −13 at step 1,592,176; checkpoint-free rewind-to-best verified in-program · 4,664 gates |
+| `src/prod_md.cy` | production MD, sequence-derived FF, protocol v2 selection | blind **2.258 Å**, F1 0.676; ranks below 0/210 decoys; all phases rewound exact |
+| `src/hp3d_anneal.cy` | 3D HP annealed folder (pivot + corner + end) | 2,000,000 steps, best E = −13 @1,592,176; rewind-to-best verified in-program · 4,664 gates |
 | `src/hp2d.cy` / `src/hp3d.cy` | 2D / 3D HP-lattice fold–unfold | 200k / 300k steps, E = −8 / −12, bit-exact rewind · 4,664 gates |
-| `src/fork_replay.cy` | counterfactual fork-replay | fork at 50k steps; ×4-weighted branch diverges 16/20 bonds and wins on stock energy (−7 vs −3); both branches rewind to the fork exactly |
-| `src/ff_train.cy` | reversible force-field training (Greener-style reverse-time adjoint) | 120 epochs, loss 7,676,548 → 2,452 (best); episode unlearned bit-exact · revcheck Δ0 |
-| `src/blind_md.cy` | blind trajectory service (Yao-garbled MD) | traj16 = 138,444,416 gates / 0 garbage; **0 collisions in 373,933,376 wrong-key probes** · evaluator never sees plaintext |
-| `src/offlattice.cy` | off-lattice 1L2Y C-α MD in exact fixed point | energy 7,675 → 5,564 over 2,000 steps; rewound PDB ≡ input PDB · 20,768,432 gates, 0 garbage |
-| `src/offlattice_tensor_rev.cy` | first-class i64 tensor rev kernel | trajectory ≡ independent reference; exact rewind via `uncall` · 14,652,740 gates, 0 garbage |
-| `src/offlattice_tensor12.cy` / `_rev12` | second structure (12 residues) | 46 terms · 11,102,636 / 7,762,568 gates, 0 garbage · silicon graph ≡ reference |
-| `certs/offlattice_tensor.enc.json` | encrypted reversible MD (both structures) | faithful + inverse-label recovery in ciphertext space · 0 collisions in 341,762,152 probes |
-| `models/hwx/graph_{a,b}.mil` | tensor step as dense matmuls on the ANE (HWX/e5rt) | 16-step trajectory ≡ Coyote reference bit-for-bit; batch-256 exact |
-| `src/cipher.cy` | tensor reversible coupling layer (ANE stratum) | 3 layers × 64 lanes, 10,000-step chain recovered · 20,480 CNOT |
-| `src/nbody.cy` / `src/chain.cy` | 9-body membrane / 16-bead polymer | 10,000 forward + 10,000 backward · 3,946,682 / 26,541,792 gates |
-| `src/trp_cage.cy` | Trp-cage from a real FASTA sequence | best fold + exact rewind, PDB export bound by certificate hash |
+| `src/fork_replay.cy` | counterfactual fork-replay | fork @50k; ×4-weighted branch diverges 16/20 bonds, wins on stock energy (−7 vs −3); both branches rewound to fork exactly |
+| `src/ff_train.cy` | reversible FF training (Greener-style reverse-time adjoint) | 120 epochs, loss 7,676,548 → 2,452 (best); episode unlearned bit-exact · revcheck Δ0 |
+| `src/blind_md.cy` | blind trajectory service (Yao-garbled MD) | traj16 = 138,444,416 gates / 0 garbage; **0 collisions in 373,933,376 wrong-key probes** |
+| `src/offlattice.cy` | off-lattice 1L2Y C-α MD, exact fixed point | energy 7,675 → 5,564 / 2,000 steps; rewound PDB ≡ input · 20,768,432 gates, 0 garbage |
+| `src/offlattice_tensor_rev.cy` | i64 tensor rev kernel | trajectory ≡ independent reference; `uncall` rewind · 14,652,740 gates, 0 garbage |
+| `src/offlattice_tensor12.cy` / `_rev12` | second structure (12 residues) | 46 terms · 11,102,636 / 7,762,568 gates, 0 garbage · ANE graph ≡ reference |
+| `certs/offlattice_tensor.enc.json` | encrypted reversible MD (both structures) | faithful + inverse-label recovery · 0 collisions in 341,762,152 probes |
+| `models/hwx/graph_{a,b}.mil` | tensor step on ANE (HWX/e5rt, no CoreML) | 16-step ≡ reference bit-for-bit; batch-256 exact; mutation flip/restore proven |
+| `src/cipher.cy` | tensor reversible coupling layer | 3 × 64 lanes, 10,000-step chain recovered · 20,480 CNOT |
+| `src/nbody.cy` / `src/chain.cy` | 9-body membrane / 16-bead polymer | 10,000 fwd + 10,000 bwd · 3,946,682 / 26,541,792 gates |
+| `src/trp_cage.cy` | Trp-cage from real FASTA | best fold + exact rewind, PDB bound by certificate hash |
 
-### Notes on the strata
+Notes on the strata:
 
-**Real structures in, exact trajectories out.** The importer extracts
-one model's C-α trace from an experimental PDB (chain, sequence, and
-monotonicity validated; every rejection fail-closed) and quantizes to
-exact milli-ångström integers. FASTA ingestion works the same way for
-sequence-only models. Folded and rewound PDBs bind their certificate
-by SHA-256; the rewound coordinates match the input exactly.
-
-**Annealed folding and counterfactuals.** `hp3d_anneal` keeps the
-hp3d kernel byte-identical (same 4,664-gate netlist) and upgrades only
-the host folder: pivot + corner + end moves, quadratic cooling,
-stagnation kicks, cached energy self-checked every 100k steps — the
-unfold verifies exact passage through the best conformation at its
-step. `fork_replay` turns the tape into an experiment: two branches
-from an identical fork state, divergence measured and signed
-(`tools/tape_tools fork-sign`), both rewound to the fork exactly.
-
-**Training that unlearns.** `ff_train` implements Greener-style
-reverse-time adjoint training in exact integer form: forward Verlet
-trajectories, per-bead fluctuation observables, loss against a teacher
-run, gradients by adjoint propagation with states recomputed via
-`uncall` (constant memory, nothing stored), verified by an analytic
-micro-test and directional sign checks. The optimizer step is itself
-a `rev host fn`, so the 120-epoch episode unlearns to bit-identical
-birth gains. Finite differences are truncation-dominated in integer
-dynamics and are reported as such, not hidden.
-
-**Blind and encrypted evaluation.** `blind_md` composes 16
-gate-lowerable Verlet steps into one rev fn (138,444,416 gates, 0
-garbage); the 4-step prefix garbles end-to-end — faithful decode,
-inverse-label recovery, 0 collisions in 373,933,376 wrong-key probes.
-Garbling the full 138M-gate trajectory exceeds this machine's RAM
-(measured kill); the claim is compositional and stated as such.
-`enc14` garbles both exact MD steps the same way: 341,762,152 entries
-probed, zero decrypt to a valid label under a wrong key.
-
-**Adiabatic pricing.** `coyote-apple adiabatic <file.cy>` prices any
-`rev_emit` netlist under resonant power clocking: hp3d_anneal `apply`
-15.7× recovery @1µs → 4.2× @1ns; ballistic `step_gas` (182M gates)
-10.1× @1µs; cipher layer 4.8×. Zero garbage bits means the Landauer
-term is exactly the boundary reload cost — printed alongside.
-
-**Provenance.** `tools/tape_tools` (Rust, on published crates)
-provides manitou SHA-256 manifests with drift verification,
-eidolon-replay signed fork divergence, flight_tape incident bundles
-verified offline, touchstone-identity attestations over certificates
-(Secure Enclave signing), and kola-witness mutual notarization with a
-flipped-hash tamper self-test. `make tape_verify` re-checks the
-committed manifest.
-
-**Scale.** The inverse of a reversible chain is the reversed schedule,
-so the forward pass stores nothing and live state is independent of
-step count: 10⁶ lanes × 10⁵ steps = 3 × 10¹¹ element-xors in 6.1 s
-forward / 6.7 s inverse with 4 MB live state (a naive tape would be
-400 GB). A float Verlet baseline leaves a 6.3 × 10⁻¹³ residual on the
-same round trip; the reversible circuit leaves zero.
+- **Real structures in.** PDB import validates chain/sequence/monotonicity/search
+  fail-closed and quantizes to milli-ångström integers; FASTA ingestion
+  the same. Folded/rewound PDBs bind certificates by SHA-256; rewound
+  coordinates match input exactly.
+- **Annealing navigates.** `hp3d_anneal` keeps the stock kernel
+  byte-identical and upgrades only the host folder; the unfold verifies
+  exact passage through the best conformation — trajectory browsing
+  without snapshots. `fork_replay` branches from an identical fork
+  state and signs the divergence (`tools/tape_tools fork-sign`).
+- **Training unlearns.** `ff_train`: adjoint gradients by `uncall`
+  replay at constant memory, analytic/directional verification,
+  optimizer step itself reversible — the 120-epoch episode uncalls to
+  bit-identical birth gains. Finite-difference failure in integer
+  dynamics is measured and reported, not hidden.
+- **Blind evaluation is compositional, stated as such.** Gate-proven
+  traj16 (138M gates) + garbled traj4/step. Garbling all 138M gates
+  exceeds this machine's RAM (measured kill).
+- **Adiabatic pricing.** `coyote-apple adiabatic` prices real netlists
+  under resonant power clocking (gate-level transition simulation,
+  stated model): hp3d_anneal `apply` 15.7× @1µs → 4.2× @1ns; ballistic
+  `step_gas` (181,943,520 gates) 10.1× @1µs; cipher 4.8×. Zero garbage ⇒ Landauer term is
+  exactly the boundary reload cost, printed alongside.
+- **Provenance.** `tools/tape_tools` on published crates: manitou
+  manifests (`make tape_verify`), eidolon-replay signed divergence,
+  flight_tape bundles, touchstone-identity Secure-Enclave attestations,
+  kola-witness mutual notarization with tamper self-test.
+- **Scale.** Forward pass stores nothing: 10⁶ lanes × 10⁵ steps =
+  3×10¹¹ element-xors in 6.1 s fwd / 6.7 s inv, 4 MB live state (naive
+  tape ≈400 GB). Float Verlet control: 6.3×10⁻¹³ round-trip residual.
+  Reversible circuit: zero.
 
 ---
 
 ## Verification
 
-Twenty-two fail-closed harnesses, ~950 enumerated checks, all green.
-Any failed check exits non-zero.
+Twenty-two fail-closed harnesses, ~955 enumerated checks. Any failure
+exits non-zero.
 
 ```console
 $ export COYOTE=$HOME/coyote-apple/target/release/coyote-apple
-$ make prove        # lattice kernels, netlists, thermodynamics, tamper
-$ make prove_prod   # P11 production fold: 2.91 A blind, exact rewinds, 21 checks
+$ make prove          # lattice kernels, netlists, thermodynamics, tamper
+$ make prove_prod     # P11 fold: 2.258 A blind, protocol-v2 pins, 21 checks
 $ make prove3d_anneal # annealed folder: 2M steps, rewind-to-best
-$ make prove_ff     # reversible FF training: adjoint episode, unlearned exact
-$ make prove_fork   # counterfactual fork-replay, signed divergence
-$ make prove_blind  # garbled traj4 (live) + traj16 gate proof (pinned)
-$ make prove9       # FASTA ingestion, tape, no-Python tree
-$ make prove10      # PDB → off-lattice MD, exact rewind, PDB match
-$ make prove11      # safetensors payloads, tensor ≡ scalar, double rewind
-$ make prove12      # direct-ANE HWX graphs ≡ Coyote reference, batch-256
-$ make prove13      # second structure end to end (n = 12)
-$ make prove14      # garbled circuits: faithful, inverse labels, wrong-key
-$ make prove15      # i64 tensor rev rung: direct gate lowering, zero garbage
-$ make prove16      # second-structure rev kernel (n = 12): same proofs, 46 terms
-$ make prove17      # one-command tensorize pipeline + tape & tamper
-$ make prove18      # composed-step rev kernel: whole Verlet step in one rev fn
-$ make tape_verify  # manitou manifest drift check on models/hwx
-$ make all          # everything, fail-closed (gate emission and garbling dominate)
+$ make prove_ff       # reversible training: adjoint episode, unlearned exact
+$ make prove_fork     # fork-replay + pinned signed divergence
+$ make prove_blind    # garbled traj4 (live) + traj16 gate proof (pinned)
+$ make prove9         # FASTA ingestion, tape, no-Python tree
+$ make prove10        # PDB → off-lattice MD, exact rewind, PDB identity
+$ make prove11        # safetensors payloads, tensor ≡ scalar, double rewind
+$ make prove12        # direct-ANE HWX ≡ reference, batch-256
+$ make prove13        # second structure end to end (n = 12)
+$ make prove14        # garbled circuits: faithful, inverse labels, wrong-key
+$ make prove15        # i64 tensor rev rung: direct lowering, zero garbage
+$ make prove16        # second-structure rev kernel (n = 12), 46 terms
+$ make prove17        # one-command tensorize pipeline + tape & tamper
+$ make prove18        # composed-step rev kernel: whole Verlet step, one rev fn
+$ make tape_verify    # manitou drift check on models/hwx
+$ make all            # everything (gate emission and garbling dominate)
 ```
 
-Per-phase records: `MEGA_PLAN.md` (P0–P11). Full design record:
-`MEGAPLAN.md`. Structure docs and certificates: `docs/`, `certs/`.
+The P11 harness pins *measured* physics — `fold_energy 28444`,
+`rmsd_blind_cen 3928`, MJ102-selection seed — so a force-field change
+that moves the fold breaks the pin in public. Records: `MEGA_PLAN.md`
+(P0–P11), `MEGAPLAN.md` (phases 1–18 design), `docs/`, `certs/`.
 
 ## CLI
 
 | command | what it does |
 |---|---|
-| `anastasis import <fasta> --out <model.cy>` | validate a FASTA, emit a reversible 3D model |
-| `anastasis import-pdb <file.pdb> --out <model.cy>` | ingest an experimental PDB, emit the off-lattice MD model |
-| `anastasis gen11` / `gen13` | emit tensor models + safetensors params (both structures) |
-| `anastasis gen12` | compile the tensor step to direct-ANE HWX graphs |
+| `anastasis import <fasta> --out <model.cy>` | validate FASTA, emit reversible 3D model |
+| `anastasis import-pdb <file.pdb> --out <model.cy>` | ingest PDB, emit off-lattice MD model |
+| `anastasis gen11` / `gen13` | tensor models + safetensors (both structures) |
+| `anastasis gen12` | tensor step → direct-ANE HWX graphs |
 | `anastasis enc14` | garble both tensor steps (encrypted reversible MD) |
-| `anastasis gen15` / `gen16` / `gen18` | i64 tensor rev kernels (step, second structure, composed step) |
-| `anastasis tensorize <input> <stem>` | tensor + rev kernels + safetensors + HWX graphs in one pass |
-| `anastasis export [--pdb <out.pdb>]` | folded + rewound PDB structures |
+| `anastasis gen15` / `gen16` / `gen18` | i64 tensor rev kernels (step / 2nd structure / composed) |
+| `anastasis tensorize <input> <stem>` | tensor + rev kernels + safetensors + HWX in one pass |
 | `anastasis export-offlattice --pdb <out.pdb>` | folded + rewound off-lattice PDB |
-| `anastasis seal-host [offlattice\|tensor_rev]` | bind a host tape |
-| `anastasis tape` | regenerate `tapes/cipher.tape` |
-| `anastasis verify [tape]` | re-hash program + certificate, re-check claims, replay, compare digest |
-| `anastasis demo` | fold, unfold, certify, tape, verify — timed end to end |
-| `anastasis doctor` | check the engine, every certificate, every tape |
-| `anastasis version` | CLI, tape format, engine, and model versions |
+| `anastasis export [--pdb <out.pdb>]` | folded + rewound Trp-cage PDBs |
+| `anastasis seal-host [trp\|offlattice\|tensor_rev]` | bind a host tape (default trp) |
+| `anastasis tape` / `verify [tape]` | regenerate / re-derive-and-compare trajectory tapes |
+| `anastasis demo` / `doctor` / `version` | timed end-to-end demo / full check / versions |
 
-`tools/tape_tools` (separate Rust binary): `manifest`,
-`verify-manifest`, `fork-sign`, `bundle`, `verify-bundle`,
-`sign-cert`, `witness`. A tape binds the program hash, certificate
-hash, run parameters, and one SHA-256 over the whole forward
-trajectory; `verify` re-derives all of it offline — a single changed
-byte anywhere fails.
+`tools/tape_tools`: `manifest`, `verify-manifest`, `fork-sign`,
+`bundle`, `verify-bundle`, `sign-cert`, `witness`.
 
 ## Live demos
 
-- `demo/anastasis_hp3d.mp4` — the annealed fold in 3D (render of exact
-  program snapshots; backward snapshots assert-equal to forward twins),
-  with `demo/VIDEO.md` beat sheet.
-- `demo/anastasis_live_take.mp4` — real terminal take of the stock
-  folder (`demo/LIVE_TAKE.md`): version, kernel source, live 300k-step
-  run, revcheck, gate verdict, certificate — output verbatim.
-- Companion films in the engine repo: `ballistic_computer.mp4`,
-  `reversible_mind.mp4`, `backward_universe.mp4`, `perfect_forgetting.mp4`.
+- `demo/anastasis_hp3d.mp4` — annealed fold in 3D from exact program
+  snapshots (backward assert-equal to forward), beat sheet `demo/VIDEO.md`.
+- `demo/anastasis_live_take.mp4` — verbatim terminal take: version,
+  kernel source, live 300k-step run, revcheck, gate verdict, certificate
+  (`demo/LIVE_TAKE.md`).
+- Engine-repo companions (`coyote-apple/demo/`): `ballistic_computer.mp4`,
+  `reversible_mind.mp4`, `backward_universe.mp4`, `perfect_forgetting.mp4`,
+  `four_substrates.mp4`.
 
 ## Repository layout
 
 ```
-src/          reversible models (Coyote): production MD, lattice and
-              annealed folders, fork-replay, blind MD, FF training,
-              membrane, polymer, tensor cipher, Trp-cage, off-lattice
-              and its tensor forms
-tools/        Coyote generators/importers/exporters/tapes; the P11
-              tooling (ff.rs force-field source of truth, gen_prod.rs
-              emitter, efield.rs reference lab, score.rs scoring);
-              Rust HWX graph builder (ane_build, on published
-              mil_infer); tape_tools provenance binary
-examples/     FASTA + PDB inputs, normalized inputs, tensor data
-models/       packed I64 safetensors + HWX graphs for direct ANE execution
-certs/        proof-carrying certificates (+ encrypted garblings)
+src/          reversible Coyote models: production MD, lattice + annealed
+              folders, fork-replay, blind MD, FF training, membrane,
+              polymer, tensor cipher, Trp-cage, off-lattice + tensor forms
+tools/        Coyote generators/importers/exporters/tapes; P11 tooling
+              (ff.rs force field + embedded MJ96 matrices, gen_prod.rs
+              emitter, efield.rs lab, score.rs scoring); Rust HWX builder
+              (ane_build, published mil_infer); tape_tools provenance
+examples/     FASTA + PDB inputs (1L2Y, 1L2Y_12), tensor data
+models/       I64 safetensors + HWX graphs (direct ANE)
+certs/        proof-carrying certificates + encrypted garblings
 tapes/        offline-verifiable trajectory tapes
-netlists/     small gate netlists (large ones regenerate via make emit*)
+netlists/     small gate netlists (large ones via make emit*)
 manifests/    manitou SHA-256 manifests (models/hwx committed)
 demo/         showcase videos + renderers
-tests/        fail-closed proof harnesses (prove*.sh)
-bin/          the anastasis CLI driver
+tests/        22 fail-closed proof harnesses (prove*.sh)
+bin/          anastasis CLI driver
 docs/         structures, figures, records
-MEGA_PLAN.md  phase programme record (P0–P11)
-MEGAPLAN.md   architecture, physics, metrics, full design record
+MEGA_PLAN.md  phase programme (P0–P11) · MEGAPLAN.md full design record
 ```
 
 ## Requirements
 
-- `coyote-apple` engine binary (Coyote language + reversible profile):
-  via `COYOTE=/path/to/coyote-apple` or on `PATH`.
-- macOS with a Neural Engine for the direct-ANE harness (prove12/13,
-  gainstep); everything else runs anywhere the engine runs. No CoreML
-  anywhere.
-- For the graph builder and tape tools only: Rust (`cargo`).
-  `mil_infer` is fetched from crates.io — no private checkout required.
+- `coyote-apple` engine binary: `COYOTE=/path/to/coyote-apple` or on `PATH`.
+- macOS + Neural Engine for direct-ANE harnesses (prove12/13, gainstep);
+  everything else runs anywhere the engine runs. No CoreML anywhere.
+- Rust (`cargo`) for graph builder and tape tools only; `mil_infer`
+  fetched from crates.io — no private checkout required.
 
-No network access beyond crates.io fetches for published Rust
-dependencies; no Python in the simulation, generator, or harness
-trees; no external runtime dependencies in any deliverable.
+No network beyond crates.io fetches for published deps. No Python in
+simulation/generator/harness trees. No external runtime dependencies.
 
 ## Honest limits
 
-- **Resolution.** 2.91 Å is a topologically correct coarse-grained
-  model, not a sub-2 Å structure. The force field's own ground state
-  sits 2.43 Å from the deposited model — that floor is representation
-  error, and closing it needs pair-specific contact energies. The
-  obvious source is the Miyazawa–Jernigan 20×20 matrix; I have not
-  embedded it, because I could not obtain a machine-readable copy
-  whose provenance I could verify. That table is the named next step,
-  not a claimed result.
-- **Selection is statistical.** Across the 20 blind folds, energy
-  correlates only weakly with distance-to-ground (Pearson 0.33):
-  several near-degenerate compact basins compete, so selection is a
-  filter, not a uniqueness proof (protocol v2: energy shortlist +
-  MIYS960102 contact score; measured to pick the 2.258 Å fold where
-  pure energy ranking picks 2.906 Å). 15 of 20 trajectories
-  land outside the native basin.
-- **Gate lowering has a documented boundary.** `prod_md` and the
-  `ff_train` dynamics kernel use variable products/divisions:
-  revcheck-exact and bit-exact rewindable, gate-unsupported today —
-  reported by `rev_emit`, pinned in the harnesses, not hidden.
-- **The off-lattice elastic stratum** (`offlattice*`) uses
-  native-derived restraints by construction; it is the gate-exact
-  proving ground, distinct from the sequence-derived production
-  force field. No solvent in any shipped model.
-- **Blind garbling is compositional.** Gate-proven traj16 +
-  garbled traj4/step; garbling all 138M gates exceeds this machine's
-  RAM (measured). Stated as such wherever the claim appears.
-- **RMSF correlation is 0 on 1L2Y** because its B-factor column is
-  zeroed (NMR deposition) — diagnosed, not masked; the correlation
-  helper's overflow bug was fixed and unit-verified.
-- Tensor evaluation is exact inside |v| ≤ 2²⁴ (fail-closed guards);
-  gate lowering itself is exact 64-bit. Finite differences are
-  truncation-dominated in integer dynamics; adjoint verification
-  rests on the analytic micro-test, directional sign checks, and
-  observed convergence.
+- **Resolution floor 2.43 Å.** 2.258 Å is a topologically correct C-α
+  model, not sub-2 Å. The force field's ground state sits 2.43 Å from
+  the deposited model; measured floor levers (i,i+2 rest, bond rest,
+  MJ-in-force) each trade hit-rate for floor and were rejected on
+  ensemble evidence. MJ96 is embedded with verified provenance and used
+  where it measurably helps — selection — not where it measurably hurts.
+- **Selection is statistical.** Energy correlates weakly with
+  distance-to-ground (Pearson 0.33); 15/20 folds land outside the native
+  basin. Protocol v2 (energy shortlist + MJ102 score) measurably
+  improves the pick; it is a filter, not a uniqueness proof.
+- **Gate-lowering boundary.** `prod_md` / `ff_train` dynamics:
+  revcheck-exact, gate-unsupported (variable products/divisions).
+  Reported by `rev_emit`, pinned in harnesses. Stratum-1 kernels and
+  the training optimizer do lower and garble.
+- **Two force fields, not one.** The off-lattice elastic stratum uses
+  native-derived restraints by construction (gate-exact proving
+  ground). The production field is sequence-derived. No solvent in any
+  shipped model.
+- **Blind garbling is compositional.** Traj16 gate-proven, traj4/step
+  garbled; full 138M-gate garbling exceeds 16 GB RAM (measured).
+- **RMSF correlation = 0 on 1L2Y** — B-factor column zeroed in the NMR
+  deposition. Diagnosed, not masked; helper overflow bug fixed and
+  unit-verified.
+- Tensor evaluation exact inside |v| ≤ 2²⁴ (fail-closed guards); gate
+  lowering exact 64-bit. Finite differences truncation-dominated in
+  integer dynamics; adjoint verification rests on analytic micro-test,
+  directional checks, observed convergence.
 
 ## License
 
 Source-available proprietary — see `LICENSE`. Personal, educational,
-research, and security-review use is granted; commercial use requires
-a license from the owner (Adam Clark). The public Coyote language
-(`github.com/savageAZfck/coyote`) is MIT and distributed separately;
-the silicon toolchain is `github.com/savageAZfck/coyote-apple` and the
-published `mil_infer` crates.
+research, and security-review use granted; commercial use requires a
+license from the owner (Adam Clark). The public Coyote language
+(`github.com/savageAZfck/coyote`) is MIT, distributed separately. The
+engine is `github.com/savageAZfck/coyote-apple`; silicon graphs build
+on published `mil_infer` crates.
 
 ---
 
