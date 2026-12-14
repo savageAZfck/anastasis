@@ -15,6 +15,6 @@
   "digest": {
     "algorithm": "sha256",
     "scope": "model stdout: i64 tensor rev trajectory and bit-exact rewind",
-    "value": "e6d27e00127f8ae926069f907a58dc7455d0ea1db20d2d695c590bb0f0b0546a"
+    "value": "1801320b7f99d0bac52562cce357b020efde344149677815758c92bbe7165dd8"
   }
 }

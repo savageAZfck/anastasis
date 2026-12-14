@@ -120,7 +120,7 @@ if cmp -s "$TMP/ref12_final.txt" "$TMP/probe17_hwx_final.txt"; then
 else
   bad "the pipelined ANE trajectory differs from the reference"
 fi
-rm -rf src/probe17_tensor.cy src/probe17_tensor_rev.cy examples/probe17_tensor_data.txt \
+rm -rf src/probe17_tensor.cy src/probe17_tensor_rev.cy src/probe17_tensor_step.cy examples/probe17_tensor_data.txt \
   models/probe17_rest.safetensors models/probe17_pairs.safetensors \
   models/probe17_types.safetensors models/probe17_gains.safetensors \
   models/probe17_rev_gmat.safetensors models/probe17_rev_smat.safetensors \
