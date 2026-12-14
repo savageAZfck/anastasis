@@ -38,13 +38,16 @@ gaps (the ~226s certificate re-derivation) at 20x. Real session:
 ## Reproduce the take
 
 ```
-python3 demo/record_anastasis_take.py     # ~6 min real time, writes /tmp/take_events.json
-python3 demo/render_live_take.py           # renders demo/anastasis_live_take.mp4/.gif
+python3 ~/anastasis-demo-tools/record_anastasis_take.py     # ~6 min real time, writes /tmp/take_events.json
+python3 ~/anastasis-demo-tools/render_live_take.py           # renders demo/anastasis_live_take.mp4/.gif
 ```
 
 The recorder drives zsh over a PTY and detects command completion by
 the prompt-redraw sequence, so outputs cannot be truncated by timing
-guesses. The renderer (`demo/render_live_take.py`) implements a
+guesses. The recorder and renderer live outside the repository
+(`~/anastasis-demo-tools/`) because the repo tracks no Python files
+(enforced by prove9); the shipped artifacts are the `.mp4`/`.gif`
+files checked in beside this doc. The renderer implements a
 minimal terminal emulator (SGR colors, CR overwrites for the ticker,
 scroll) and the timelapse mapping described above.
 

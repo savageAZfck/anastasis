@@ -50,7 +50,7 @@ conformation was ever stored — the unfold needs only the move tape."
 ```
 export COYOTE=$HOME/coyote-apple/target/release/coyote-apple
 $COYOTE run tools/hp3d_anneal_video.cy > /tmp/hp3d_anneal_video.out
-python3 demo/render_hp3d_video.py /tmp/hp3d_anneal_video.out
+python3 ~/anastasis-demo-tools/render_hp3d_video.py /tmp/hp3d_anneal_video.out
 make prove3d_anneal   # full proof stack over the shipped kernel
 ```
 
