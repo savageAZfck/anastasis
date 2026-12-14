@@ -946,6 +946,68 @@ fn main() {
             for i in 0..n { println!("DBG {} {} {} {}", i, x[i][0], x[i][1], x[i][2]); }
             for i in 0..n { println!("DBGV {} {} {} {}", i, v[i][0], v[i][1], v[i][2]); }
         }
+        "qbasin" => {
+            // Fold ensemble with a post-anneal sigma=0 quench before
+            // ranking: does quenched-energy selection enrich the native
+            // basin vs ranking the raw anneal endpoint?
+            let steps: usize = a[3].parse().unwrap();
+            let reps: usize = a[4].parse().unwrap();
+            let quench: usize = a.get(5).map(|v| v.parse().unwrap()).unwrap_or(30000);
+            let n = names.len();
+            let g = run_relax(&names, &nat, 15000, 0, "quench", &nat);
+            println!("ground  to_native {:.3}  E {:.0}", rmsd_kabsch(&g, &nat)/1000.0, total(energy(&names,&g)));
+            let mut rows: Vec<(f64,f64,f64,f64,f64)> = Vec::new();
+            for rep in 0..reps {
+                let mut x: X = (0..n).map(|i| [i as i64*3800,0,0]).collect();
+                let mut v = vec![[0i64;3]; n];
+                let mut rng: i64 = 123456789 + (rep as i64)*7919;
+                for step in 0..steps {
+                    md_step(&names,&mut x,&mut v);
+                    let sig = 7000 + ((0-7000)*step as i64)/steps as i64;
+                    let bead = step % n;
+                    for c in 0..3 { rng = (rng*1103515245+12345)&2147483647; v[bead][c] = ((rng%2001)-1000)*sig/1000; }
+                }
+                let e_raw = total(energy(&names,&x));
+                let r_raw = rmsd_kabsch(&x,&nat)/1000.0;
+                let xq = run_relax(&names,&x,quench,0,"q", &nat);
+                rows.push((total(energy(&names,&xq)), rmsd_kabsch(&xq,&g)/1000.0, rmsd_kabsch(&xq,&nat)/1000.0, e_raw, r_raw));
+            }
+            let mut order: Vec<usize> = (0..reps).collect();
+            order.sort_by(|&a,&b| rows[a].0.partial_cmp(&rows[b].0).unwrap());
+            let hits_q = rows.iter().filter(|r| r.2<=3.05).count();
+            let hits_r = rows.iter().filter(|r| r.4<=3.05).count();
+            println!("rep  E_quench  to_ground  to_native | E_raw r_raw");
+            for &k in order.iter() { let r=rows[k]; println!("{:3} {:10.0} {:8.3} {:8.3} | {:10.0} {:6.3}", k, r.0, r.1, r.2, r.3, r.4); }
+            println!("summary hits(quenched<=3.05) {}/{}  hits(raw<=3.05) {}/{}  bestE_to_native {:.3}  bestEraw_to_native {:.3}",
+                hits_q, reps, hits_r, reps, rows[order[0]].2,
+                rows.iter().enumerate().min_by(|a,b| a.1.3.partial_cmp(&b.1.3).unwrap()).unwrap().1.4);
+        }
+        "mjscore" => {
+            // Blind MJ contact scores for coordinates in an engine log:
+            // sum of MJ depths over non-local contacts (<=8 A, |i-j|>=5).
+            let path = a[3].as_str();
+            let tag = a.get(4).map(|v| v.as_str()).unwrap_or("FOLD");
+            let text = std::fs::read_to_string(path).expect("read log");
+            let n = names.len();
+            let mut x: Vec<[i64; 3]> = vec![[0; 3]; n];
+            let mut seen = vec![false; n];
+            for line in text.lines() {
+                let mut it = line.split_whitespace();
+                if it.next() != Some(tag) { continue; }
+                let idx: usize = match it.next().and_then(|v| v.parse().ok()) { Some(v) => v, None => continue };
+                let mut c = [0i64; 3]; let mut ok = true;
+                for k in 0..3 { match it.next().and_then(|v| v.parse::<i64>().ok()) { Some(v) => c[k] = v, None => ok = false } }
+                if ok && idx < n && !seen[idx] { x[idx] = c; seen[idx] = true; }
+            }
+            let (mut s101, mut s102) = (0i64, 0i64);
+            for i in 0..n { for j in i+5..n {
+                if d2i(&x, i, j) <= 64_000_000 {
+                    s101 += mj_depth101(&names[i], &names[j]);
+                    s102 += mj_depth102(&names[i], &names[j]);
+                }
+            } }
+            println!("mj101 {} mj102 {}", s101, s102);
+        }
         "multifold" => {
             let steps: usize = a[3].parse().unwrap();
             let reps: usize = a[4].parse().unwrap();

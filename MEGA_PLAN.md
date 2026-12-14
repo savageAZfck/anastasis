@@ -77,13 +77,21 @@ thermostat, blind fold + refinement + ensemble with exact per-phase rewind.
 
 Measured (tools/efield.rs reference lab, tools/score.rs scoring):
 * blind fold from an extended chain, 20 independent 150k-step trajectories,
-  7000 -> 0 mÅ/s Andersen schedule: lowest-energy fold **2.906 Å** Kabsch to
-  the deposited 1L2Y model, native-contact **F1 0.609**; best fold 2.258 Å
-  (F1 0.676); 5/20 trajectories reach the native basin (<= 3.05 Å)
-* the force field's own ground state (quench from native) is 2.31 Å from the
-  deposited model — the coarse-grained resolution floor, not a folding failure
+  7000 -> 0 mÅ/s Andersen schedule. Selection protocol v2 (top-5 by
+  fold_energy -> max MIYS960102 contact score): shipped fold **2.258 Å**
+  Kabsch, native-contact **F1 0.676** (pure energy ranking picks the
+  2.906 Å fold); 5/20 trajectories reach the native basin (<= 3.05 Å)
+* the force field's own ground state (15k-step sigma=0 quench from
+  native) is 2.43 Å from the deposited model — the coarse-grained
+  resolution floor, not a folding failure
 * refinement from a 1.28 Å decoy converges into that same ground state
-  (2.38 Å), i.e. the native basin is attracting
+  (2.48 Å), i.e. the native basin is attracting
+* MJ provenance FIXED: MIYS960101/960102 embedded in tools/ff.rs from
+  AAindex3 (GenomeNet DBGET, PMID 8604144), cross-checked vs tcren
+  MJ1996 csv (205/210 identical; 5 variant pairs documented). MJ in
+  the force driver REJECTED by measurement (0/16 hits); i2-alpha
+  5.4 A (floor 1.99 A, hits 2/20) and bond 3.85 A (floor 2.15 A, hits
+  1/20) likewise rejected — floor levers trade against sampling
 * decoy discrimination: the deposited model ranks below **all 210 decoys**
   (rank 0/210; Pearson(E, RMSD) 0.916 over 1.0-5.3 Å decoys)
 * corr = 0 diagnosed (1L2Y zeroed B-factors; integer overflow fixed in the

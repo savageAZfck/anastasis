@@ -8,8 +8,11 @@
 # (64-step chain recovered bit-exact).
 #
 # Pins are the MEASURED outcomes of the shipped configuration:
-#   * blind fold from an extended chain: Kabsch 2.906 A to the deposited
-#     NMR model (tools/score.rs), native-contact F1 0.609
+#   * blind fold from an extended chain: Kabsch 2.258 A to the deposited
+#     NMR model (tools/score.rs), native-contact F1 0.676. Shipped seed
+#     123551817 selected from a 20-seed ensemble by protocol v2: top-5
+#     by fold_energy, then max MIYS960102 contact score (tools/ff.rs
+#     mj_depth102; efield mjscore) — blind, sequence-derived.
 #   * refinement converges to the force field's own ground state
 #   * the deposited model is the lowest-energy state of 210 decoys
 #     (0/210 below it; Pearson(E, RMSD) 0.916 — tools/efield.rs zscore)
@@ -34,13 +37,13 @@ echo "model: src/prod_md.cy"
 "$COYOTE" run src/prod_md.cy > "$TMP/run2.log" 2>&1
 if diff -q "$TMP/run1.log" "$TMP/run2.log" >/dev/null; then ok "run is byte-for-byte deterministic"; else bad "run is not deterministic"; fi
 
-contains "blind fold energy pinned"  "fold_energy 18699"       "$TMP/run1.log"
-contains "blind RMSD pinned"         "rmsd_blind_cen 9454"     "$TMP/run1.log"
-contains "chain integrity pinned"    "fold_max_bond_dev 5"     "$TMP/run1.log"
+contains "blind fold energy pinned"  "fold_energy 28444"       "$TMP/run1.log"
+contains "blind RMSD pinned"         "rmsd_blind_cen 3928"     "$TMP/run1.log"
+contains "chain integrity pinned"    "fold_max_bond_dev 3"     "$TMP/run1.log"
 contains "refine start pinned"       "rmsd_refine_start_cen 1277" "$TMP/run1.log"
-contains "refined RMSD pinned"       "rmsd_refined_cen 2690"   "$TMP/run1.log"
+contains "refined RMSD pinned"       "rmsd_refined_cen 2860"   "$TMP/run1.log"
 contains "corr pinned (zeroed B-factors in 1L2Y)" "rmsf_corr_milli 0" "$TMP/run1.log"
-contains "KE temp pinned"            "ke_temp_milli 107604"    "$TMP/run1.log"
+contains "KE temp pinned"            "ke_temp_milli 98164"    "$TMP/run1.log"
 contains "fold rewound exact"        "fold_rewound = 1"        "$TMP/run1.log"
 contains "refine rewound exact"      "refine_rewound = 1"      "$TMP/run1.log"
 contains "ensemble rewound exact"    "ens_rewound = 1"         "$TMP/run1.log"

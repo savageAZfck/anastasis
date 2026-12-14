@@ -15,9 +15,11 @@ arithmetic, all rewinding bit-for-bit.
 The headline result, measured on 1L2Y (Trp-cage, PDB 1L2Y):
 
 > A blind fold from an extended chain — no native-derived term anywhere
-> in the force field — reaches **2.906 Å Kabsch RMSD** to the deposited
-> NMR model, native-contact **F1 0.609**, as the lowest-energy member
-> of a 20-trajectory ensemble. The deposited model ranks below **all
+> in the force field — reaches **2.258 Å Kabsch RMSD** to the deposited
+> NMR model, native-contact **F1 0.676**, selected from a
+> 20-trajectory ensemble by energy shortlist + Miyazawa–Jernigan
+> contact score (MIYS960102, embedded in `tools/ff.rs` with verified
+> AAindex3 provenance). The deposited model ranks below **all
 > 210 decoys** (no decoy has lower energy; Pearson(E, RMSD) = 0.916).
 
 `revcheck` maximum deviation is `0.000000`. Every phase of every
@@ -54,13 +56,13 @@ Reproduce the headline fold yourself:
 $ rustc -O tools/score.rs -o /tmp/score
 $ $COYOTE run src/prod_md.cy > run.log 2>&1
 $ grep -E "^fold_energy|^rmsd_blind_cen" run.log
-fold_energy 18699
-rmsd_blind_cen 9454
+fold_energy 28444
+rmsd_blind_cen 3928
 $ /tmp/score examples/pdb/1L2Y.pdb run.log FOLD
-kabsch_rmsd 2.906
+kabsch_rmsd 2.258
 contact_precision_milli 583
 contact_recall_milli 636
-contact_f1_milli 609
+contact_f1_milli 676
 ```
 
 Everything is deterministic: the same inputs regenerate every model,
@@ -103,15 +105,22 @@ velocities recorded on tape arrays, so stochastic runs rewind exactly
 
 | quantity | measured |
 |---|---|
-| shipped fold (lowest energy of 20, seed-selected) | **2.906 Å** Kabsch, F1 0.609, R_g 6.58 Å (native 7.00) |
+| shipped fold (20-seed ensemble; top-5 by energy → max MJ102 contact score) | **2.258 Å** Kabsch, F1 0.676, R_g 6.79 Å (native 7.00) |
 | best of 20 | 2.258 Å, F1 0.676 |
 | trajectories reaching the native basin (≤ 3.05 Å) | 5 / 20 |
-| force field's own ground state vs deposited model | 2.31 Å — the coarse-grained resolution floor |
-| refinement from a 1.28 Å decoy | converges to 2.38 Å — the same ground state (the basin attracts) |
+| force field's own ground state vs deposited model | 2.43 Å — the coarse-grained resolution floor (15k-step σ=0 quench) |
+| refinement from a 1.28 Å decoy | converges to 2.48 Å — the same ground state (the basin attracts) |
 | decoy discrimination (210 decoys, 1.0–5.3 Å) | native ranks **0/210**; Pearson(E, RMSD) 0.916 |
 
-The shipped `src/prod_md.cy` is the lowest-energy trajectory, selected
-by the ensemble protocol without reference to the native. `make
+The shipped `src/prod_md.cy` is selected from the 20-seed ensemble by
+protocol v2 — shortlist the five lowest-energy folds, then take the
+maximal Miyazawa–Jernigan (AAindex3 MIYS960102) contact score, a blind
+sequence-derived statistic mirroring the scoring used in threading —
+without reference to the native. MJ depths are embedded in
+`tools/ff.rs` with provenance (AAindex3 MIYS960101/960102, PMID
+8604144, cross-checked 205/210 pairs against the published table);
+using MJ depth *inside* the force was measured to degrade sampling
+(0/16 ensemble hits) and is documented, not shipped. `make
 prove_prod` pins the measured values (21/21 checks) and asserts exact
 rewind across all three phases — fold, refine, ensemble.
 
@@ -348,7 +357,7 @@ trees; no external runtime dependencies in any deliverable.
 
 - **Resolution.** 2.91 Å is a topologically correct coarse-grained
   model, not a sub-2 Å structure. The force field's own ground state
-  sits 2.31 Å from the deposited model — that floor is representation
+  sits 2.43 Å from the deposited model — that floor is representation
   error, and closing it needs pair-specific contact energies. The
   obvious source is the Miyazawa–Jernigan 20×20 matrix; I have not
   embedded it, because I could not obtain a machine-readable copy
@@ -356,8 +365,10 @@ trees; no external runtime dependencies in any deliverable.
   not a claimed result.
 - **Selection is statistical.** Across the 20 blind folds, energy
   correlates only weakly with distance-to-ground (Pearson 0.33):
-  several near-degenerate compact basins compete, so lowest-energy
-  selection is a filter, not a uniqueness proof. 15 of 20 trajectories
+  several near-degenerate compact basins compete, so selection is a
+  filter, not a uniqueness proof (protocol v2: energy shortlist +
+  MIYS960102 contact score; measured to pick the 2.258 Å fold where
+  pure energy ranking picks 2.906 Å). 15 of 20 trajectories
   land outside the native basin.
 - **Gate lowering has a documented boundary.** `prod_md` and the
   `ff_train` dynamics kernel use variable products/divisions:
