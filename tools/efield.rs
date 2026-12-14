@@ -1008,6 +1008,54 @@ fn main() {
             } }
             println!("mj101 {} mj102 {}", s101, s102);
         }
+        "proto" => {
+            // Pre-registered protocol-v2 blind fold (docs/BLIND_VALIDATION.md):
+            // frozen seeds 123456789+k*7919, 7000->0 anneal, extended init.
+            // Prints per-rep energy + MJ102 contact score (selection inputs,
+            // computed blind) plus Kabsch/F1 vs native (reporting only).
+            let steps: usize = a[3].parse().unwrap();
+            let lo: usize = a[4].parse().unwrap();
+            let hi: usize = a[5].parse().unwrap();
+            let n = names.len();
+            if lo == 0 {
+                let g = run_relax(&names, &nat, 15000, 0, "ground", &nat);
+                println!("ground kabsch {:.3} rg {:.3}", rmsd_kabsch(&g, &nat)/1000.0, rg(&g)/1000.0);
+            }
+            // native contact set for F1 (|i-j|>=3, <=8 A)
+            let mut natc: Vec<(usize,usize)> = Vec::new();
+            for i in 0..n { for j in i+3..n {
+                if d2(&nat, i, j) <= 64_000_000.0 { natc.push((i,j)); }
+            } }
+            for rep in lo..hi {
+                let seed: i64 = 123456789 + (rep as i64)*7919;
+                let mut x: X = (0..n).map(|i| [i as i64*3800,0,0]).collect();
+                let mut v = vec![[0i64;3]; n];
+                let mut rng: i64 = seed;
+                for step in 0..steps {
+                    md_step(&names,&mut x,&mut v);
+                    let sig = 7000 + ((0-7000)*step as i64)/steps as i64;
+                    let bead = step % n;
+                    for c in 0..3 { rng = (rng*1103515245+12345)&2147483647; v[bead][c] = ((rng%2001)-1000)*sig/1000; }
+                }
+                let e = total(energy(&names,&x));
+                let mut mj = 0i64;
+                for i in 0..n { for j in i+5..n {
+                    if d2i(&x,i,j) <= 64_000_000 { mj += mj_depth102(&names[i],&names[j]); }
+                } }
+                let mut tp = 0i64; let mut mc = 0i64;
+                for i in 0..n { for j in i+3..n {
+                    if d2i(&x,i,j) <= 64_000_000 {
+                        mc += 1;
+                        if natc.contains(&(i,j)) { tp += 1; }
+                    }
+                } }
+                let prec = if mc>0 { tp as f64/mc as f64 } else { 0.0 };
+                let rec = if !natc.is_empty() { tp as f64/natc.len() as f64 } else { 0.0 };
+                let f1 = if prec+rec>0.0 { 2.0*prec*rec/(prec+rec) } else { 0.0 };
+                println!("rep {:2} seed {} E {:.0} mj102 {} kabsch {:.3} f1 {:.3} rg {:.3}",
+                    rep, seed, e, mj, rmsd_kabsch(&x,&nat)/1000.0, f1, rg(&x)/1000.0);
+            }
+        }
         "multifold" => {
             let steps: usize = a[3].parse().unwrap();
             let reps: usize = a[4].parse().unwrap();

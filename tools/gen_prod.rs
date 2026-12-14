@@ -51,6 +51,32 @@ fn parse_pdb(path: &str) -> Vec<Residue> {
     out
 }
 
+// Sequence-only input: residue identities from a FASTA file, coordinates
+// zeroed. Generated engines then contain NO native structural data at all
+// (scoring literals are zero; scoring is done externally against the
+// held-out PDB). Forces are identical: they read residue names only.
+fn parse_fasta(path: &str) -> Vec<Residue> {
+    let text = std::fs::read_to_string(path).expect("read fasta");
+    let mut out = Vec::new();
+    for line in text.lines() {
+        let line = line.trim();
+        if line.is_empty() || line.starts_with('>') { continue; }
+        for ch in line.chars() {
+            let name = match ch {
+                'A' => "ALA", 'R' => "ARG", 'N' => "ASN", 'D' => "ASP",
+                'C' => "CYS", 'Q' => "GLN", 'E' => "GLU", 'G' => "GLY",
+                'H' => "HIS", 'I' => "ILE", 'L' => "LEU", 'K' => "LYS",
+                'M' => "MET", 'F' => "PHE", 'P' => "PRO", 'S' => "SER",
+                'T' => "THR", 'W' => "TRP", 'Y' => "TYR", 'V' => "VAL",
+                _ => panic!("unsupported residue letter in FASTA: {}", ch),
+            };
+            out.push(Residue { name: name.to_string(), x: 0, y: 0, z: 0, b: 0.0 });
+        }
+    }
+    assert!(out.len() >= 8, "too few residues in FASTA: {}", out.len());
+    out
+}
+
 include!("ff.rs");
 
 // Integration / protocol constants.
@@ -165,12 +191,16 @@ fn emit_energy(s: &mut String, res: &[Residue]) {
 }
 
 fn main() {
-    let path = std::env::args().nth(1).expect("usage: gen_prod <input.pdb> [rng_seed]");
+    let path = std::env::args().nth(1).expect("usage: gen_prod <input.pdb|.fasta> [rng_seed]");
     let rng_seed: i64 = std::env::args()
         .nth(2)
         .map(|v| v.parse().expect("rng seed must be an integer"))
         .unwrap_or(123456789);
-    let res = parse_pdb(&path);
+    let res = if path.ends_with(".fasta") || path.ends_with(".fa") || path.ends_with(".faa") {
+        parse_fasta(&path)
+    } else {
+        parse_pdb(&path)
+    };
     let n = res.len();
     let nn = n as i64;
     let comp = ["x", "y", "z"];

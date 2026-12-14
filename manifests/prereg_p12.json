@@ -1,0 +1,61 @@
+{
+  "phase": "P12",
+  "title": "Cryptographically pre-registered out-of-sample blind folding validation",
+  "created": "2026-12-13",
+  "base_commit_before_prereg": "fa4e421",
+  "sha256": {
+    "tools/ff.rs": "f4b5b149ce197c67dc65487419d9d0a96566bafd7f20aade36b6a8e339ee0e7c",
+    "tools/gen_prod.rs": "ffa9e6b3b22b1357fa86350e69400e93b17a735b4f4117fa9f872659229103cd",
+    "tools/efield.rs": "ce9982e6e3e950ea4511634379cc78c236fde9502175b1b34597e8a696aee341",
+    "tools/score.rs": "e7f7bad8a2fc863737c077414541e567581828c94166890318ccaaa3fdecc500"
+  },
+  "freeze": "No change to any hashed file after this commit. tests/prove_prereg.sh verifies digests against this manifest.",
+  "protocol": {
+    "force_field": "tools/ff.rs as hashed (motif contact weights; MJ matrices used only in selection scoring)",
+    "generator": "tools/gen_prod.rs as hashed; FASTA sequence-only input mode added immediately before this lock (PDB mode verified byte-identical vs src/prod_md.cy at fa4e421; no constants changed)",
+    "steps": 150000,
+    "sigma_milli_angstrom_per_s": "7000 -> 0 linear anneal, Andersen single-bead replacement",
+    "seeds": "123456789 + k*7919 for k=0..19 (20 trajectories per target)",
+    "init": "extended chain x=3800*i milli-Angstrom, zero velocities",
+    "selection": "rank by total energy (engine fold_energy / efield total); shortlist top 5; winner = max MIYS960102 contact score over contacts |i-j|>=5, CA distance <= 8.0 A (efield mjscore). Selection uses sequence+trajectories only, never the native structure.",
+    "scoring_after_selection": "Kabsch RMSD, native-contact F1 (|i-j|>=3, <=8.0 A), Rg vs native, via tools/score.rs (engine coords) and tools/efield.rs (proto mode)",
+    "basin_hit_definition": "Kabsch <= 3.5 A",
+    "ground_floor": "15,000-step sigma=0 quench from deposited model (efield run_relax), Kabsch to native",
+    "decoy_rank": "efield zscore: native energy rank among 210 decoys"
+  },
+  "targets": [
+    {
+      "id": "1VII",
+      "name": "Villin headpiece subdomain HP36",
+      "residues": 36,
+      "topology": "3-helix bundle",
+      "rcsb": "https://files.rcsb.org/download/1VII.pdb"
+    },
+    {
+      "id": "1T8J",
+      "name": "BBA5",
+      "residues": 23,
+      "topology": "beta-hairpin + alpha-helix",
+      "rcsb": "https://files.rcsb.org/download/1T8J.pdb"
+    },
+    {
+      "id": "1UAO",
+      "name": "Chignolin",
+      "residues": 10,
+      "topology": "designed beta-hairpin turn",
+      "rcsb": "https://files.rcsb.org/download/1UAO.pdb"
+    }
+  ],
+  "input_discipline": "gen_prod fed ONLY raw sequence (FASTA in examples/fasta/). PDBs extracted to examples/pdb/ strictly as held-out post-hoc scoring targets. Generated .cy programs contain zero native coordinates (scoring literals zeroed in sequence mode).",
+  "success_criteria_predeclared": {
+    "per_target_strong": "protocol-v2 pick Kabsch <= 3.0 A AND F1 >= 0.60",
+    "per_target_basin": "protocol-v2 pick Kabsch <= 3.5 A AND F1 >= 0.60",
+    "overall": "generality claim supported iff >=2 of 3 targets meet per_target_basin; strong tier reported separately. All metrics for all targets reported verbatim pass or fail."
+  },
+  "disclosures": [
+    "1VII was downloaded and folded under the earlier registration docs/BLIND_VALIDATION.md (commit 3ea37e8) before this cryptographic lock; its result (best fold 5.644 A, ground floor 4.463 A, F1<=0.50) is known to the operators. 1VII is therefore an exposed/re-executed target in P12, not clean-blind; 1T8J and 1UAO were untouched (not downloaded) at lock time.",
+    "1E0L and 1PGB were run under the earlier registration (both failed criteria; floors 6.149 A and 7.179 A) and are not P12 targets.",
+    "efield.rs proto/qbasin/mjscore modes were added before this lock; integrator verified trajectory-identical to fold mode (proto rep0 @2000 steps: E 72149, Kabsch 6.399 on both paths).",
+    "No force-field constant, weight, cutoff, or schedule was changed between the shipped 1L2Y protocol (6ff58df) and this lock, other than the gen_prod FASTA-input tooling noted above (PDB output byte-identical)."
+  ]
+}
