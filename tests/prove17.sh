@@ -140,7 +140,7 @@ fi
 ok_if "the pipeline emitted the tensor model" test -f src/probeimp_tensor.cy
 ok_if "the pipeline emitted the rev model" test -f src/probeimp_tensor_rev.cy
 ok_if "the pipeline emitted HWX graphs" test -f models/probeimp_hwx/graph_a.mil
-rm -rf src/probeimp_tensor.cy src/probeimp_tensor_rev.cy examples/probeimp_tensor_data.txt \
+rm -rf src/probeimp_tensor.cy src/probeimp_tensor_rev.cy src/probeimp_tensor_step.cy examples/probeimp_tensor_data.txt \
   models/probeimp_rest.safetensors models/probeimp_pairs.safetensors \
   models/probeimp_types.safetensors models/probeimp_gains.safetensors \
   models/probeimp_rev_gmat.safetensors models/probeimp_rev_smat.safetensors \
