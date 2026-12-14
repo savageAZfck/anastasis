@@ -221,6 +221,33 @@ Notes on the strata:
 
 ---
 
+## P12: pre-registered blind validation (results as measured)
+
+Cryptographically locked before fetching test targets
+(`manifests/prereg_p12.json`: SHA-256 of ff/gen_prod/efield/score,
+frozen protocol v2 — 20 seeds, top-5 by energy → max MIYS960102).
+Three unseen topologies; selection blind, scoring held-out:
+
+| target | pick (protocol v2) | Kabsch | F1 | R_g vs native | basin hits (≤3.5 Å) | ground floor | decoy rank |
+|---|---|---|---|---|---|---|---|
+| 1UAO chignolin (10aa, β-hairpin) | seed 123551817 | **2.803 Å** | 0.476 | 5.37 / 4.66 Å | 13/20 | 1.374 Å | 0/210 |
+| 1T8J BBA5 (22aa CA trace) | seed 123599331 | 5.626 Å | 0.540 | 6.08 / 8.54 Å | 0/20 | 3.436 Å | 0/210 |
+| 1VII villin HP36 (36aa, 3-helix) | seed 123583493 | 5.850 Å | 0.457 | 6.39 / 8.82 Å | 0/20 | 4.463 Å | 0/210 |
+
+Pre-declared criteria (pick ≤3.5 Å **and** F1 ≥0.60 on ≥2/3): **not met** —
+1UAO passes Kabsch tiers but misses F1 (13-contact tiny hairpin);
+1T8J/1VII fail on both. Discrimination holds everywhere (native ranks
+0/210 decoys on all three). The failure mode is scaling: floor and
+hit-rate degrade monotonically with chain length (10aa: 1.37 Å/65% ·
+20aa 1L2Y: 2.43 Å/25% · 22aa: 3.44 Å/0% · 36aa: 4.46 Å/0%). 1T8J's
+deposited trace also lacks the D-Pro Cα (6.33 Å gap) — recorded as a
+data deviation, not repaired. Full record: `docs/BLIND_VALIDATION.md`,
+`tests/prove_prereg.sh`. The generality claim is **not** supported at
+this resolution/sampling budget; the exactness claims (Δ0, rewind,
+hash lock) all held on every target.
+
+---
+
 ## Verification
 
 Twenty-two fail-closed harnesses, ~955 enumerated checks. Any failure

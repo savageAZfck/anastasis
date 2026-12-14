@@ -102,3 +102,24 @@ documented (variable products/divisions); revcheck Δ0 and a 64-step revtrain
 chain recovered bit-exact. Generator: tools/gen_prod.rs (Rust), engine:
 src/prod_md.cy; single source of truth for the force field: tools/ff.rs.
 
+
+## P12 — Pre-registered blind multi-target validation — DONE (measured, fails verbatim)
+
+Cryptographic lock `manifests/prereg_p12.json` @112d9dc (SHA-256 of
+ff/gen_prod/efield/score) committed BEFORE fetching 1T8J/1UAO. Frozen
+protocol v2 (20 seeds 123456789+k*7919, 150k steps sigma 7000->0,
+top-5 by energy -> max MIYS960102). Sequence-only engines (FASTA in,
+zero native coords in .cy; PDB mode byte-identical verified).
+
+| target | pick | Kabsch | F1 | hits<=3.5A | floor | decoy |
+|---|---|---|---|---|---|---|
+| 1UAO 10aa | 123551817 | 2.803 A | 0.476 | 13/20 | 1.374 A | 0/210 |
+| 1T8J 22aa* | 123599331 | 5.626 A | 0.540 | 0/20 | 3.436 A | 0/210 |
+| 1VII 36aa | 123583493 | 5.850 A | 0.457 | 0/20 | 4.463 A | 0/210 |
+
+*1T8J deposited CA trace missing D-Pro (6.33 A gap) — deviation recorded.
+1VII previously exposed under docs/BLIND_VALIDATION.md (disclosed in manifest).
+Verdict vs pre-declared criteria (pick <=3.5 A & F1>=0.60 on >=2/3): NOT MET.
+Discrimination 0/210 on all three; revcheck D0 + exact rewind on all picks.
+Failure mode = scaling: floor/hit-rate degrade with n. prove_prereg pins
+hashes + selected-seed metrics fail-closed.
