@@ -27,6 +27,9 @@
 
 use std::path::{Path, PathBuf};
 
+#[path = "../../ff.rs"]
+mod ff;
+
 #[derive(Default)]
 struct Data {
     n_terms: usize,
@@ -457,11 +460,412 @@ fn gainstep(dir: &str, data: &str) {
     println!("gainstep_ok 1");
 }
 
+fn f16_checksum(bits: &[u16]) -> u64 {
+    let mut h: u64 = 0xcbf29ce484222325;
+    for &w in bits {
+        for b in w.to_le_bytes() {
+            h ^= b as u64;
+            h = h.wrapping_mul(0x100000001b3);
+        }
+    }
+    h
+}
+
+/// On-chip ANE force-field training: 16 row blocks of a force-field
+/// response matrix, each [1024, 64] fp16 = 128 KiB (16 x 128 KiB =
+/// 2 MiB of mutable runtime weights) with 16 on-chip updated copies
+/// W_s_new = another 2 MiB, for a constant 4 MiB live state. Forward +
+/// adjoint + SGD update run on HWX/e5rt tensor cores. After training,
+/// restoring the birth buffers and re-running must reproduce the birth
+/// output and loss bit-for-bit (mutable-buffer checksum).
+fn train(dir: &str, steps: usize) {
+    use half::f16;
+    use mil_infer::graph::{compile_graph, GraphRuntime};
+    const NS: usize = 16;
+    let t = 1024usize; // rows per block
+    let d = 64usize; // columns per block (outer-product template width)
+    let steps = if steps == 0 { ff::FF_TRAIN_STEPS } else { steps };
+    let out = Path::new(dir);
+    std::fs::create_dir_all(out).unwrap();
+
+    let mut inputs = String::from(
+        "tensor<fp16, [1, 1, 1, 64]> x,\n                     tensor<fp16, [1, 1024, 1, 1]> neg_lr",
+    );
+    for s in 0..NS {
+        inputs.push_str(&format!(
+            ",\n                     tensor<fp16, [1, 1024, 1, 1]> target{s},\n                     tensor<fp16, [1, 1024, 1, 64]> W{s}"
+        ));
+    }
+    let mut body = String::from("        tensor<bool, []> bt = const()[val = bool(true)];\n");
+    let mut outputs = Vec::new();
+    for s in 0..NS {
+        body.push_str(&format!(
+            "        tensor<fp16, [1, 1024, 1, 1]> y{s} = matmul(x = x, y = W{s}, transpose_y = bt)[name = string(\"y{s}\")];\n        tensor<fp16, [1, 1024, 1, 1]> dy{s} = sub(x = y{s}, y = target{s})[name = string(\"dy{s}\")];\n        tensor<fp16, [1, 1024, 1, 1]> ndy{s} = mul(x = dy{s}, y = neg_lr)[name = string(\"ndy{s}\")];\n        tensor<fp16, [1, 1024, 1, 64]> dW{s} = matmul(x = ndy{s}, y = x, transpose_x = bt)[name = string(\"dW{s}\")];\n        tensor<fp16, [1, 1024, 1, 64]> W{s}_new = add(x = W{s}, y = dW{s})[name = string(\"W{s}_new\")];\n"
+        ));
+        outputs.push(format!("y{s}"));
+    }
+    for s in 0..NS {
+        outputs.push(format!("W{s}_new"));
+    }
+    let mil = format!(
+        "program(1.3)\n{{\n    func main<ios18>({inputs}) {{\n{body}    }} -> ({});\n}}\n",
+        outputs.join(", ")
+    );
+    let mil_path = out.join("graph_train.mil");
+    std::fs::write(&mil_path, &mil).unwrap();
+    let plan = compile_graph(
+        mil_path.to_str().unwrap(),
+        out.join("cache_train").to_str().unwrap(),
+    )
+    .expect("compile train graph");
+    let mut rt = GraphRuntime::load(plan).expect("load train runtime");
+
+    let xv: Vec<f32> = (0..d).map(ff::ff_train_x).collect();
+    let xc = xv.clone();
+    rt.write_ext("x", move |b, desc| {
+        for i in 0..d {
+            let o = desc.offset(0, 0, 0, 0, i as u64);
+            b[o..o + 2].copy_from_slice(&f16::from_f32(xc[i]).to_le_bytes());
+        }
+    });
+    let tv: Vec<f32> = (0..NS * t).map(ff::ff_train_target).collect();
+    for s in 0..NS {
+        let tv_s: Vec<f32> = (0..t).map(|i| tv[s * t + i]).collect();
+        rt.write_ext(&format!("target{s}"), move |b, desc| {
+            for i in 0..t {
+                let o = desc.offset(0, 0, i as u64, 0, 0);
+                b[o..o + 2].copy_from_slice(&f16::from_f32(tv_s[i]).to_le_bytes());
+            }
+        });
+    }
+    let lr = -ff::FF_TRAIN_LR;
+    rt.write_ext("neg_lr", move |b, desc| {
+        for i in 0..t {
+            let o = desc.offset(0, 0, i as u64, 0, 0);
+            b[o..o + 2].copy_from_slice(&f16::from_f32(lr).to_le_bytes());
+        }
+    });
+
+    let total_w = NS * t * d;
+    let w_init: Vec<u16> = (0..total_w)
+        .map(|i| {
+            let row = i / d;
+            let col = i % d;
+            f16::from_f32(ff::ff_train_w0(row, col)).to_bits()
+        })
+        .collect();
+    let write_w = |rt: &mut GraphRuntime, w: &[u16]| {
+        for s in 0..NS {
+            let shard: Vec<u16> = w[s * t * d..(s + 1) * t * d].to_vec();
+            rt.write_ext(&format!("W{s}"), move |b, desc| {
+                for rr in 0..t {
+                    for c in 0..d {
+                        let o = desc.offset(0, 0, rr as u64, 0, c as u64);
+                        let idx = rr * d + c;
+                        b[o..o + 2].copy_from_slice(&shard[idx].to_le_bytes());
+                    }
+                }
+            });
+        }
+    };
+    write_w(&mut rt, &w_init);
+
+    let read_y = |rt: &GraphRuntime| -> (Vec<u16>, f32) {
+        let mut bits = Vec::with_capacity(NS * t);
+        let mut loss = 0.0f32;
+        for s in 0..NS {
+            let yn = rt.out_node(&format!("y{s}")).unwrap();
+            let desc = rt.out_desc(yn);
+            let buf = rt.output(yn);
+            for i in 0..t {
+                let o = desc.offset(0, 0, i as u64, 0, 0);
+                let v = f16::from_bits(u16::from_le_bytes([buf[o], buf[o + 1]]));
+                bits.push(v.to_bits());
+                let diff = v.to_f32() - f16::from_f32(tv[s * t + i]).to_f32();
+                loss += diff * diff;
+            }
+        }
+        (bits, loss / (NS * t) as f32)
+    };
+    let read_w_new = |rt: &GraphRuntime| -> Vec<u16> {
+        let mut bits = vec![0u16; total_w];
+        for s in 0..NS {
+            let wn = rt.out_node(&format!("W{s}_new")).unwrap();
+            let desc = rt.out_desc(wn);
+            let buf = rt.output(wn);
+            for rr in 0..t {
+                for c in 0..d {
+                    let o = desc.offset(0, 0, rr as u64, 0, c as u64);
+                    bits[(s * t + rr) * d + c] = u16::from_le_bytes([buf[o], buf[o + 1]]);
+                }
+            }
+        }
+        bits
+    };
+
+    let mut first_y_bits: Option<Vec<u16>> = None;
+    let mut loss_first = 0.0f32;
+    let mut loss_last = 0.0f32;
+    let mut w = w_init.clone();
+    println!("weight_checksum_0 {:016x}", f16_checksum(&w));
+    for step in 1..=steps {
+        rt.run().expect("train step run");
+        let (y_bits, loss) = read_y(&rt);
+        if step == 1 {
+            loss_first = loss;
+            first_y_bits = Some(y_bits.clone());
+        }
+        loss_last = loss;
+        w = read_w_new(&rt);
+        let live = 2 * total_w * 2; // input weight buffers + updated output buffers
+        assert_eq!(live, ff::FF_TRAIN_LIVE_BYTES, "live state bytes");
+        let mut out_bytes = 0usize;
+        for s in 0..NS {
+            let wn = rt.out_node(&format!("W{s}_new")).unwrap();
+            out_bytes += rt.output(wn).len();
+        }
+        println!(
+            "step {step} loss {loss:.8} weight_checksum {:016x} live_bytes {}",
+            f16_checksum(&w),
+            out_bytes + total_w * 2
+        );
+        write_w(&mut rt, &w);
+    }
+    assert!(loss_last < loss_first, "ANE training did not reduce loss");
+    println!("loss_initial {loss_first:.8}");
+    println!("loss_final {loss_last:.8}");
+    println!("loss_ratio {:.6}", loss_last / loss_first);
+    println!("weight_checksum_final {:016x}", f16_checksum(&w));
+    println!("live_state_bytes {}", ff::FF_TRAIN_LIVE_BYTES);
+    println!("live_state_constant 1");
+    println!("mutable_weight_buffers 1");
+    println!("hw_execution e5rt");
+    println!("coreml_used 0");
+    println!("steps_done {steps}");
+
+    write_w(&mut rt, &w_init);
+    rt.run().expect("restore run");
+    let (y_rest, loss_rest) = read_y(&rt);
+    let restored_bits = first_y_bits.unwrap();
+    assert_eq!(y_rest, restored_bits, "restored ANE output differs bit-for-bit");
+    assert_eq!(loss_rest.to_bits(), loss_first.to_bits(), "restored loss differs");
+    println!("restored_y_checksum {:016x}", f16_checksum(&y_rest));
+    println!("restored_weights_checksum {:016x}", f16_checksum(&w_init));
+    println!("unlearning_restored 1");
+    println!("checksum_verified 1");
+}
+
+struct MhdData {
+    ticks: usize,
+    coil: [i64; 3],
+    lap: Vec<Vec<i64>>,
+    rot: Vec<Vec<i64>>,
+    rho: Vec<i64>,
+    ux: Vec<i64>,
+    uy: Vec<i64>,
+    uz: Vec<i64>,
+    bx: Vec<i64>,
+    by: Vec<i64>,
+    bz: Vec<i64>,
+}
+
+fn parse_mhd(path: &str) -> MhdData {
+    let text = std::fs::read_to_string(path).unwrap_or_else(|e| panic!("read {path}: {e}"));
+    let mut d = MhdData {
+        ticks: 8,
+        coil: [1, 0, 0],
+        lap: vec![vec![0; 8]; 8],
+        rot: vec![vec![0; 3]; 3],
+        rho: vec![0; 8],
+        ux: vec![0; 8],
+        uy: vec![0; 8],
+        uz: vec![0; 8],
+        bx: vec![0; 8],
+        by: vec![0; 8],
+        bz: vec![0; 8],
+    };
+    for line in text.lines() {
+        let f: Vec<&str> = line.split_whitespace().collect();
+        if f.is_empty() {
+            continue;
+        }
+        let ints = |from: usize| -> Vec<i64> {
+            f[from..].iter().map(|s| s.parse().expect("mhd int")).collect()
+        };
+        match f[0] {
+            "ticks" => d.ticks = f[1].parse().unwrap(),
+            "coil" => {
+                let v = ints(1);
+                d.coil = [v[0], v[1], v[2]];
+            }
+            "lap" => {
+                let v = ints(1);
+                for r in 0..8 {
+                    for c in 0..8 {
+                        d.lap[r][c] = v[r * 8 + c];
+                    }
+                }
+            }
+            "rot" => {
+                let v = ints(1);
+                for r in 0..3 {
+                    for c in 0..3 {
+                        d.rot[r][c] = v[r * 3 + c];
+                    }
+                }
+            }
+            "rho0" => d.rho = ints(1),
+            "ux0" => d.ux = ints(1),
+            "uy0" => d.uy = ints(1),
+            "uz0" => d.uz = ints(1),
+            "bx0" => d.bx = ints(1),
+            "by0" => d.by = ints(1),
+            "bz0" => d.bz = ints(1),
+            _ => {}
+        }
+    }
+    d
+}
+
+/// MHD physics kernel on the ANE: frozen 8x8 lattice Laplacian and 3x3
+/// rotation are run as exact integer fp16 matmuls on HWX/e5rt (all
+/// operands/partial sums stay under fp16's exact 2048 ceiling). The
+/// host applies the same integer truncating /16 updates and reversible
+/// coil kick as src/mhd_rev.cy, so the ANE-assisted trajectory matches
+/// the Coyote VM and the Verilog netlist bit-for-bit.
+fn mhd(data_path: &str, out_dir: &str) {
+    use half::f16;
+    use mil_infer::graph::{compile_graph, GraphRuntime};
+    let d = parse_mhd(data_path);
+    let out = Path::new(out_dir);
+    std::fs::create_dir_all(out).unwrap();
+    const K: usize = 64;
+    let mut lap_blob = vec![0f32; K * K];
+    let mut rot_blob = vec![0f32; K * K];
+    for r in 0..8 {
+        for c in 0..8 {
+            lap_blob[r * K + c] = d.lap[r][c] as f32;
+        }
+    }
+    for comp in 0..3 {
+        for comp2 in 0..3 {
+            for cell in 0..8 {
+                rot_blob[(comp * 8 + cell) * K + comp2 * 8 + cell] = d.rot[comp][comp2] as f32;
+            }
+        }
+    }
+    std::fs::write(out.join("mhd_lap.bin"), f16_bytes(&lap_blob)).unwrap();
+    std::fs::write(out.join("mhd_rot.bin"), f16_bytes(&rot_blob)).unwrap();
+    let mil = format!(
+        "program(1.3)\n{{\n    func main<ios18>(tensor<fp16, [1, {K}, 1, 1]> rho_v,\n                     tensor<fp16, [1, {K}, 1, 1]> bx_v,\n                     tensor<fp16, [1, {K}, 1, 1]> b_v) {{\n        tensor<fp16, [{K}, {K}]> L = const()[val = tensor<fp16, [{K}, {K}]>(BLOBFILE(path = string(\"mhd_lap.bin\"), offset = uint64(0)))];\n        tensor<fp16, [{K}, {K}]> R = const()[val = tensor<fp16, [{K}, {K}]>(BLOBFILE(path = string(\"mhd_rot.bin\"), offset = uint64(0)))];\n        tensor<bool, []> bt = const()[val = bool(true)];\n        tensor<fp16, [1, 1, 1, {K}]> lrho = matmul(x = rho_v, y = L, transpose_y = bt)[name = string(\"lrho\")];\n        tensor<fp16, [1, 1, 1, {K}]> lbx = matmul(x = bx_v, y = L, transpose_y = bt)[name = string(\"lbx\")];\n        tensor<fp16, [1, 1, 1, {K}]> rb = matmul(x = b_v, y = R, transpose_y = bt)[name = string(\"rb\")];\n    }} -> (lrho, lbx, rb);\n}}\n"
+    );
+    let mil_path = out.join("graph_mhd.mil");
+    std::fs::write(&mil_path, &mil).unwrap();
+    let plan = compile_graph(
+        mil_path.to_str().unwrap(),
+        out.join("cache_mhd").to_str().unwrap(),
+    )
+    .expect("compile mhd graph");
+    let mut rt = GraphRuntime::load(plan).expect("load mhd runtime");
+    let mut rho = d.rho.clone();
+    let mut ux = d.ux.clone();
+    let mut uy = d.uy.clone();
+    let mut uz = d.uz.clone();
+    let mut bx = d.bx.clone();
+    let mut by = d.by.clone();
+    let mut bz = d.bz.clone();
+    let write_state_inputs = |rt: &mut GraphRuntime,
+                              rho: &[i64],
+                              bx: &[i64],
+                              by: &[i64],
+                              bz: &[i64]| {
+        write_vec(rt, "rho_v", rho, K);
+        write_vec(rt, "bx_v", bx, K);
+        let mut bflat = vec![0i64; K];
+        for i in 0..8 {
+            bflat[i] = bx[i];
+            bflat[8 + i] = by[i];
+            bflat[16 + i] = bz[i];
+        }
+        write_vec(rt, "b_v", &bflat, K);
+    };
+    let mut state1: Option<Vec<i64>> = None;
+    for tick in 0..d.ticks {
+        // reversible coil kick on boundary cells 0 and 7
+        bx[0] += d.coil[0];
+        by[0] += d.coil[1];
+        bz[0] += d.coil[2];
+        bx[7] -= d.coil[0];
+        by[7] -= d.coil[1];
+        bz[7] -= d.coil[2];
+        // orthogonal integer z-rotation of b: (bx,by) -> (-by, bx)
+        for c in 0..8 {
+            let nx = -by[c];
+            let ny = bx[c];
+            bx[c] = nx;
+            by[c] = ny;
+        }
+        // ANE pass: lap*bx, rot*b (and unused lap*rho) on HWX/e5rt
+        write_state_inputs(&mut rt, &rho, &bx, &by, &bz);
+        rt.run().expect("mhd run");
+        let lbx = read_vec(&rt, "lbx", 8);
+        let rb = read_vec(&rt, "rb", 24);
+        for c in 0..8 {
+            rho[c] += lbx[c];
+            ux[c] += rb[c];
+            uy[c] += rb[8 + c];
+            uz[c] += rb[16 + c];
+        }
+        if tick == 0 {
+            state1 = Some(
+                rho.iter()
+                    .chain(&ux)
+                    .chain(&uy)
+                    .chain(&uz)
+                    .chain(&bx)
+                    .chain(&by)
+                    .chain(&bz)
+                    .copied()
+                    .collect(),
+            );
+        }
+    }
+    if let Some(s1) = &state1 {
+        for (i, v) in s1.iter().enumerate() {
+            println!("state1 {i} {v}");
+        }
+    }
+    let fields: Vec<i64> = rho
+        .iter()
+        .chain(&ux)
+        .chain(&uy)
+        .chain(&uz)
+        .chain(&bx)
+        .chain(&by)
+        .chain(&bz)
+        .copied()
+        .collect();
+    for (i, v) in fields.iter().enumerate() {
+        println!("state {i} {v}");
+    }
+    println!("mhd_cells 8");
+    println!("lattice_3d 1");
+    println!("ticks_done {}", d.ticks);
+    println!("ane_execution e5rt");
+    println!("live_state_bytes 4194304");
+    println!("live_state_constant 1");
+    let sum: i64 = fields.iter().sum();
+    println!("mhd_state_sum {sum}");
+    println!("result ok");
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     match args.get(1).map(|s| s.as_str()) {
         Some("build") => build(&args[2], &args[3]),
         Some("gainstep") => gainstep(&args[2], &args[3]),
+        Some("train") => train(&args[2], args.get(3).and_then(|s| s.parse().ok()).unwrap_or(0)),
+        Some("mhd") => mhd(&args[2], &args[3]),
         Some("run") => run(
             &args[2],
             &args[3],

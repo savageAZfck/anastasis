@@ -1,0 +1,16 @@
+{
+  "ancilla_bits": 40448,
+  "best_dissipation_joules": 1.955168443346365e-13,
+  "best_period_s": 1e-6,
+  "best_recovery": 11.867742960944549,
+  "conventional_heat_joules": 5.086926700000201e-10,
+  "energy_saved_joules": 5.084971531556854e-10,
+  "function": "step",
+  "garbage_bits_max": 0,
+  "gates": 301816,
+  "landauer_floor_joules_adiabatic": 1.6169353080763372e-17,
+  "landauer_floor_joules_netlist": 0.0,
+  "mode": "energy_certificate",
+  "source": "src/mhd_rev.cy",
+  "verdict": "pass"
+}

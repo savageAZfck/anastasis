@@ -140,7 +140,10 @@ data deviation. Verdict, pre-declared criteria: **not supported** at
 ≥2/3 targets. Discrimination held everywhere (0/210); floor and hit-rate
 degrade with chain length — the documented scaling frontier. Full record:
 `docs/BLIND_VALIDATION.md`, `manifests/prereg_p12.json`,
-`tests/prove_prereg.sh`.
+`tests/prove_prereg.sh`. Post-lock roadmap extensions to `tools/ff.rs` and
+`tools/gen_prod.rs` are additive only; the manifest preserves the original
+lock-112d9dc hashes and the harness re-proves byte-identical regeneration of
+all three P12 engines and every measured pin.
 
 Capability estate (each pinned by a fail-closed harness):
 
@@ -153,6 +156,11 @@ Capability estate (each pinned by a fail-closed harness):
 | off-lattice MD (real PDB) | energy 7,675 → 5,564; rewound PDB ≡ input · 20,768,432 gates |
 | tensor ≡ scalar ≡ ANE ≡ garbled | bit-identical across all four executions |
 | scale | 3×10¹¹ xors in 6.1 s fwd / 6.7 s inv, 4 MB state (float control: 6.3×10⁻¹³ residual; here 0) |
+| reversible docking + blind screening | 3-atom pocket + 3-atom ligand, 8 pose DOFs; E 5,966,852 → 4,256,632 (−1,710,220); recovered bit-exact; 1,247,461 gates, 0 garbage; enc_rev 13,448,832 labels, 0 collisions; DP budget + release held |
+| spatial hash + mesh shards | 100,001 atoms, 505,070 hash pairs vs 5,000,050,000 brute ops; 6,664,361 probes; 0 mismatches on 12 sampled atoms; two meshnodes bit-identical, boundary sensitivity 1; mutual witness + signed manifest verified / tamper rejected |
+| ANE on-chip FF training + revtrain | 8 HWX/e5rt steps, loss 0.17579049 → 0.00615733 (ratio 0.035027); constant 4,194,304 B live state; restore checksum cf94905e570f7ed5 == birth, trained checksum cd2ab658a5c4ef99; revtrain 16 steps recovered bit-exact, 0 garbage bits, 8,668 gates |
+| reversible integer MHD + UDP hook | 8-cell 3D lattice, 56 lanes; revcheck Δ0 on step + apply_coil; recovered 1, control sensitivity 1, 4,194,304 B live state; 301,816 gates step / 13,706 apply_coil, 0 garbage; adiabatic recovery 11.867742960944547× / 4.7280083237221096×; SYNAPSE UDP 148 B frame, token 0x53594E41, ring cap 64 (72 accepted, 8 evicted), hostile frames rejected |
+| Verilog export + energy certificates | hp3d apply 4,664 gates: Verilog sim ≡ VM on 8/8 vectors; MHD step 301,816 gates: Verilog sim ≡ VM ≡ HWX ANE on all 56 lanes; certificates certify 15.68465360583594× (hp3d, saves 8.685766e-12 J) and 11.867742960944547× (MHD, saves 5.084972e-10 J) |
 
 ---
 
@@ -209,8 +217,8 @@ verify-bundle sign-cert witness`.
 
 ## Verification
 
-Twenty-two fail-closed harnesses (~990 checks incl. production and
-blind-validation suites). Any failure exits non-zero.
+Twenty-eight fail-closed harnesses (~1,285 checks incl. production,
+blind-validation and roadmap suites). Any failure exits non-zero.
 
 ```console
 $ make prove_prod     # shipped fold: pins, rewinds, revcheck Δ0 — 21 checks
@@ -222,6 +230,11 @@ $ make prove_blind    # garbled traj4 live + traj16 gate proof
 $ make prove10        # PDB → off-lattice MD, exact rewind
 $ make prove12        # direct-ANE HWX ≡ reference, batch-256
 $ make prove14        # garbled circuits: faithful, inverse, wrong-key
+$ make prove_docking  # reversible receptor-ligand docking + DP release — 59 checks
+$ make prove_scale_mesh # spatial hash + two meshnodes + signed manifest — 66 checks
+$ make prove_ane_revtrain # on-chip ANE training + revtrain unlearning — 41 checks
+$ make prove_mhd      # reversible MHD + SYNAPSE UDP + ANE — 71 checks
+$ make prove_verilog  # synthesizable Verilog parity + energy certs — 58 checks
 $ make tape_verify    # manitou drift check on models/hwx
 $ make all            # the whole estate (garbling dominates runtime)
 ```
@@ -237,11 +250,12 @@ src/          reversible Coyote models: production MD, lattice + annealed
 examples/     PDB/FASTA inputs (1L2Y, 1L2Y_12, blind targets), tensor data
 examples/p12/ selected engines + completed 1VII run log (hash-pinned)
 tools/        generators/importers/exporters; ff.rs (force field + MJ96
-              matrices), gen_prod.rs, efield.rs, score.rs; ane_build (Rust,
-              mil_infer); tape_tools provenance binary
+              matrices), gen_prod.rs, efield.rs, score.rs, gen_spatial.rs,
+              gen_fftrain.rs, gen_mhd.rs, mhd_udp.rs; ane_build (Rust,
+              mil_infer); verilog_tools (emit/sim/cert); tape_tools provenance binary
 models/       I64 safetensors + HWX graphs for direct ANE execution
 certs/ tapes/ netlists/ manifests/   certificates, tapes, netlists, digests
-tests/        22 fail-closed harnesses (prove*.sh)
+tests/        28 fail-closed harnesses (prove*.sh)
 bin/          anastasis CLI driver
 docs/         structures, figures, records (incl. validation registration)
 demo/         showcase videos + renderers

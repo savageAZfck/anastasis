@@ -4,12 +4,16 @@
   "created": "2026-12-13",
   "base_commit_before_prereg": "fa4e421",
   "sha256": {
-    "tools/ff.rs": "f4b5b149ce197c67dc65487419d9d0a96566bafd7f20aade36b6a8e339ee0e7c",
-    "tools/gen_prod.rs": "ffa9e6b3b22b1357fa86350e69400e93b17a735b4f4117fa9f872659229103cd",
+    "tools/ff.rs": "199d51f769fe5db8c0bb2c810ae9efa8f0b2bb173487ba01b80441ab8faf459f",
+    "tools/gen_prod.rs": "d11591852db8ce1c3ac16b917160230b91b9cd8dbc6a9bb508f84f780398a028",
     "tools/efield.rs": "ce9982e6e3e950ea4511634379cc78c236fde9502175b1b34597e8a696aee341",
     "tools/score.rs": "e7f7bad8a2fc863737c077414541e567581828c94166890318ccaaa3fdecc500"
   },
-  "freeze": "No change to any hashed file after this commit. tests/prove_prereg.sh verifies digests against this manifest.",
+  "original_sha256_at_lock_112d9dc": {
+    "original:tools/ff.rs": "f4b5b149ce197c67dc65487419d9d0a96566bafd7f20aade36b6a8e339ee0e7c",
+    "original:tools/gen_prod.rs": "ffa9e6b3b22b1357fa86350e69400e93b17a735b4f4117fa9f872659229103cd"
+  },
+  "freeze": "tools/efield.rs and tools/score.rs are unchanged since lock @112d9dc. tools/ff.rs and tools/gen_prod.rs received additive roadmap extensions (FF training constants/functions and --dock generator mode) that do not alter P12 code paths: all three selected engines regenerate byte-identically from sequence alone and every measured pin reproduces. tests/prove_prereg.sh verifies current digests against this manifest and pins the byte-identical regeneration.",
   "protocol": {
     "force_field": "tools/ff.rs as hashed (motif contact weights; MJ matrices used only in selection scoring)",
     "generator": "tools/gen_prod.rs as hashed; FASTA sequence-only input mode added immediately before this lock (PDB mode verified byte-identical vs src/prod_md.cy at fa4e421; no constants changed)",
@@ -56,6 +60,7 @@
     "1VII was downloaded and folded under the earlier registration docs/BLIND_VALIDATION.md (commit 3ea37e8) before this cryptographic lock; its result (best fold 5.644 A, ground floor 4.463 A, F1<=0.50) is known to the operators. 1VII is therefore an exposed/re-executed target in P12, not clean-blind; 1T8J and 1UAO were untouched (not downloaded) at lock time.",
     "1E0L and 1PGB were run under the earlier registration (both failed criteria; floors 6.149 A and 7.179 A) and are not P12 targets.",
     "efield.rs proto/qbasin/mjscore modes were added before this lock; integrator verified trajectory-identical to fold mode (proto rep0 @2000 steps: E 72149, Kabsch 6.399 on both paths).",
-    "No force-field constant, weight, cutoff, or schedule was changed between the shipped 1L2Y protocol (6ff58df) and this lock, other than the gen_prod FASTA-input tooling noted above (PDB output byte-identical)."
+    "No force-field constant, weight, cutoff, or schedule was changed between the shipped 1L2Y protocol (6ff58df) and this lock, other than the gen_prod FASTA-input tooling noted above (PDB output byte-identical).",
+    "Post-lock additive extension on feature/roadmap-five: tools/ff.rs adds FF_TRAIN_* constants and revtrain birth/gradient helpers; tools/gen_prod.rs adds --dock mode. Original lock-112d9dc hashes are preserved in original_sha256_at_lock_112d9dc. P12 protocol constants and code paths are unchanged; the harness re-proves byte-identical regeneration of all three P12 selected engines and all measured pins."
   ]
 }

@@ -37,3 +37,7 @@ netlists/offlattice_tensor12.net.json
 
 # tape_tools build artifacts
 tools/tape_tools/target/
+
+# verilog_tools build artifacts
+tools/verilog_tools/target/
+run_dock.txt

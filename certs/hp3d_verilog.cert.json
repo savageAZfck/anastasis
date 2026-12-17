@@ -1,0 +1,16 @@
+{
+  "ancilla_bits": 834,
+  "best_dissipation_joules": 2.2012301819064516e-15,
+  "best_period_s": 1e-6,
+  "best_recovery": 15.68465360583594,
+  "conventional_heat_joules": 8.687967500000004e-12,
+  "energy_saved_joules": 8.685766269818097e-12,
+  "function": "apply",
+  "garbage_bits_max": 0,
+  "gates": 4664,
+  "landauer_floor_joules_adiabatic": 7.37841573465232e-19,
+  "landauer_floor_joules_netlist": 0.0,
+  "mode": "energy_certificate",
+  "source": "src/hp3d_anneal.cy",
+  "verdict": "pass"
+}

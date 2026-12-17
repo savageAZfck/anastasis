@@ -47,6 +47,9 @@ TENSOR12_MODEL="src/offlattice_tensor12.cy"
 TENSORREV_MODEL="src/offlattice_tensor_rev.cy"
 TENSORREV12_MODEL="src/offlattice_tensor_rev12.cy"
 TENSORSTEP_MODEL="src/offlattice_tensor_step.cy"
+DOCK_MODEL="src/dock.cy"
+DOCK_ENC="certs/dock.enc.json"
+DOCK_DP="certs/dock.dp.json"
 LANES="${LANES:-1000000}"
 STEPS="${STEPS:-10000}"
 THREADS="${THREADS:-8}"
@@ -562,6 +565,32 @@ cmd_demo() {
   fi
 }
 
+cmd_dock() {
+  step "run the reversible receptor-ligand docking model ($DOCK_MODEL)"
+  "$COYOTE" run "$DOCK_MODEL" --cpu > run_dock.txt 2>/dev/null
+  grep -E '^(receptor_atoms|ligand_atoms|pose_dofs|steps|energy_start|energy_end|energy_delta|final_pose|final_ligand|final_receptor|recovered|dp_release|result) ' run_dock.txt | sed 's/^/  /'
+  if grep -q '^recovered 1' run_dock.txt && grep -q '^result ok' run_dock.txt; then
+    ok "docking trajectory rewound bit-exactly with zero checkpoints"
+    return 0
+  fi
+  bad "docking run failed"
+  return 1
+}
+
+cmd_enc_dock() {
+  mkdir -p certs
+  step "1/2  garble dock_step (Yao labels, forward + backward tables)"
+  "$COYOTE" enc_rev "$DOCK_MODEL" --fn dock_step --json > "$DOCK_ENC"
+  step "2/2  check the docking differential-privacy budget"
+  "$COYOTE" dp "$DOCK_MODEL" --json > "$DOCK_DP"
+  if grep -q '"faithful":true' "$DOCK_ENC" && grep -q '"inverse_labels":true' "$DOCK_ENC" && grep -q '"valid_label_collisions":0' "$DOCK_ENC" && grep -q '"verdict":"pass"' "$DOCK_ENC" && grep -q '"verdict":"pass"' "$DOCK_DP"; then
+    ok "blind docking garbling and DP budget hold"
+    return 0
+  fi
+  bad "blind docking verification failed"
+  return 1
+}
+
 cmd_doctor() {
   local fail=0
   echo "anastasis doctor"
@@ -615,6 +644,8 @@ case "${1:-}" in
   tape) shift; cmd_tape "$@" ;;
   verify) shift; cmd_verify "$@" ;;
   demo) shift; cmd_demo ;;
+  dock) shift; cmd_dock ;;
+  enc_dock) shift; cmd_enc_dock ;;
   doctor) cmd_doctor ;;
   version|--version|-V) cmd_version ;;
   ""|-h|--help|help) usage ;;
