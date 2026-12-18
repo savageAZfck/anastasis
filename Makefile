@@ -470,6 +470,14 @@ verify-tape:
 demo:
 	./bin/anastasis demo
 
+# 4K60 cinematic proof film (pure Rust renderer + procedural soundtrack).
+FFMPEG ?= $(firstword $(wildcard $(HOME)/Library/*/*/lib/*/site-packages/imageio_ffmpeg/binaries/ffmpeg-*))
+demo_hq:
+	@mkdir -p build demo/fonts
+	@[ -f demo/fonts/display.bin ] || swift demo/gen_font_atlas.swift demo/fonts
+	rustc -O --edition 2021 demo/render_hq.rs -o build/render_hq
+	FFMPEG="$(FFMPEG)" ./build/render_hq demo/anastasis_showcase_4k60.mp4
+
 doctor:
 	./bin/anastasis doctor
 

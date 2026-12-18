@@ -287,6 +287,10 @@ docs/         structures, figures, records, validation registration
 demo/         showcase videos + renderers
 ```
 
+## 4K60 proof film
+
+`demo/anastasis_showcase_4k60.mp4` is the 40 s 4K60 cinematic cut (`make demo_hq`): 3840x2160 H.264 High CRF 15, 60 fps, 40 s, AAC 48 kHz stereo procedural soundtrack, CoreText typography, analytically antialiased graphics, and up to 9 worker threads. Chapters: intro, blind protein fold, exact reverse-time rewind, blind docking and screening, gates/silicon/energy, and outro. Font atlases live in `demo/fonts/` and are regenerated with `swift demo/gen_font_atlas.swift demo/fonts` when missing. Rendering needs `rustc` and `ffmpeg` (set `FFMPEG` if it is not auto-detected).
+
 ## Requirements
 
 - `coyote-apple` engine binary: `COYOTE=/path/to/coyote-apple` or on `PATH`.
